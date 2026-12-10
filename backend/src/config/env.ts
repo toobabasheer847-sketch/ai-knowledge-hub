@@ -44,6 +44,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 export const env = {
   PORT: port,
+  NODE_ENV: process.env.NODE_ENV?.trim() || "development",
   DATABASE_URL: getRequiredEnvironmentVariable("DATABASE_URL"),
   JWT_SECRET: getRequiredEnvironmentVariable("JWT_SECRET"),
   OPENAI_API_KEY: getRequiredEnvironmentVariable("OPENAI_API_KEY"),

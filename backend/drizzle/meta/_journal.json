@@ -8,6 +8,13 @@
       "when": 1796894088703,
       "tag": "0000_enable_pgvector",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796915980962,
+      "tag": "0001_add_users_and_auth_sessions",
+      "breakpoints": true
     }
   ]
 }

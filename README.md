@@ -32,6 +32,8 @@ npm run dev
 Set the values in `backend/.env` before starting the API. `DATABASE_URL`,
 `JWT_SECRET`, `OPENAI_API_KEY`, `FRONTEND_URL`, and `UPLOAD_DIR` are required;
 `PORT` defaults to `3000`. `.env` is ignored by Git; do not commit credentials.
+Use a long, random value for `JWT_SECRET`. Set `NODE_ENV=production` when
+deploying so authentication cookies are marked `Secure`.
 
 ### PostgreSQL database
 
@@ -60,11 +62,37 @@ The initial migration enables pgvector. The API health endpoint is
 `GET http://localhost:3000/api/health`; it reports application and database
 status and responds with HTTP `503` if the database is unreachable.
 
+### Phase 2 authentication
+
+Apply the migrations from the backend directory with `npm run db:migrate`.
+This preserves the original pgvector migration and adds `users` plus persisted
+`auth_sessions` for revoking logged-out JWTs. Users have a unique normalized
+email address, a bcrypt password hash, and a creation timestamp. The session
+cookie is HttpOnly, SameSite=Lax, and Secure in production.
+
+The authentication API is:
+
+- `POST /api/auth/register` — create an account.
+- `POST /api/auth/login` — create an authenticated cookie session.
+- `GET /api/auth/me` — return the authenticated user's safe profile.
+- `POST /api/auth/logout` — revoke the session and clear its cookie.
+
+Run the API on port 3000 and the frontend on Vite's default port; the Vite
+development server proxies `/api` requests to the backend. Set optional
+`VITE_API_URL` when the frontend should call a different API base URL.
+`FRONTEND_URL` must match the browser frontend origin for credentialed CORS.
+
+The frontend provides `/register`, `/login`, and a protected `/dashboard`.
+Registration intentionally returns to login; login and dashboard session
+checks use the HttpOnly cookie rather than storing a token in browser storage.
+Run `npm run test:integration` in `backend` to exercise authentication against
+the configured real PostgreSQL database after migrations have been applied.
+
 To build either app, run `npm run build` in its directory. To run its TypeScript
 check, run `npm run typecheck` in its directory.
 
 ## Current scope
 
-This phase adds PostgreSQL connectivity and Drizzle migration configuration.
-Authentication, user/document tables, document upload, embeddings, and AI
-functionality are not included yet.
+The current scope includes Phase 1 PostgreSQL/pgvector setup and Phase 2 user
+authentication. Document CRUD, PDF upload, embeddings, conversation history,
+and AI functionality are not included yet.

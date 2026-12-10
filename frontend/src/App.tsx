@@ -1,18 +1,44 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./hooks/AuthContext";
+import { ProtectedRoute, PublicOnlyRoute } from "./components/RouteGuards";
+import { DashboardPage } from "./pages/DashboardPage";
+import { LoginPage } from "./pages/LoginPage";
+import { RegisterPage } from "./pages/RegisterPage";
+
 function App() {
   return (
-    <main className="welcome">
-      <section className="welcome-card" aria-labelledby="page-title">
-        <p className="eyebrow">Document intelligence</p>
-        <h1 id="page-title">AI Knowledge Hub</h1>
-        <p className="description">
-          Your workspace for exploring knowledge from your documents.
-        </p>
-        <span className="status">
-          <span className="status-dot" aria-hidden="true" />
-          Project initialized
-        </span>
-      </section>
-    </main>
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route
+            path="/login"
+            element={
+              <PublicOnlyRoute>
+                <LoginPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route
+            path="/register"
+            element={
+              <PublicOnlyRoute>
+                <RegisterPage />
+              </PublicOnlyRoute>
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 
