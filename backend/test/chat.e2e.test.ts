@@ -119,13 +119,13 @@ test(
       const answerPayload = (await answerResponse.json()) as {
         success: boolean;
         data: {
-          conversation_id: null;
+          conversation_id: string;
           answer: string;
           sources: Array<{ document_id: string; document_title: string }>;
         };
       };
       assert.equal(answerPayload.success, true);
-      assert.equal(answerPayload.data.conversation_id, null);
+      assert.match(answerPayload.data.conversation_id, /^[0-9a-f-]{36}$/i);
       assert.match(answerPayload.data.answer, /\b20\b/);
       assert.deepEqual(answerPayload.data.sources, [
         {

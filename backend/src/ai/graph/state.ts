@@ -3,6 +3,7 @@ import type {
   ChatResult,
   RetrievedDocumentChunk,
 } from "../../services/rag.service";
+import type { ConversationContextMessage } from "../../services/conversations.service";
 
 export interface WorkflowSource {
   document_id: string;
@@ -12,6 +13,10 @@ export interface WorkflowSource {
 export const RagWorkflowAnnotation = Annotation.Root({
   userId: Annotation<string>,
   originalQuestion: Annotation<string>,
+  conversationContext: Annotation<ConversationContextMessage[]>({
+    reducer: (_left, right) => right,
+    default: () => [],
+  }),
   analyzedQuestion: Annotation<string>({
     reducer: (_left, right) => right,
     default: () => "",

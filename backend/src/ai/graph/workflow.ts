@@ -4,6 +4,7 @@ import type {
   ChatAnswerFactory,
   ChatResult,
 } from "../../services/rag.service";
+import type { ConversationContextMessage } from "../../services/conversations.service";
 import { RagWorkflowAnnotation, type RagWorkflowState } from "./state";
 import { questionAnalysisNode } from "./nodes/question-analysis.node";
 import {
@@ -79,6 +80,7 @@ export async function runRagWorkflow(
   userId: string,
   originalQuestion: string,
   dependencies: RagWorkflowDependencies = {},
+  conversationContext: ConversationContextMessage[] = [],
 ): Promise<ChatResult> {
   if (!userId) {
     throw new Error("An authenticated user ID is required.");
@@ -88,6 +90,7 @@ export async function runRagWorkflow(
   const finalState = await workflow.invoke({
     userId,
     originalQuestion,
+    conversationContext,
   });
 
   return toChatResult(finalState);

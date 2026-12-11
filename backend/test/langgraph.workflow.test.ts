@@ -33,6 +33,7 @@ function state(
   return {
     userId: "owner-user",
     originalQuestion: "What is the annual leave policy?",
+    conversationContext: [],
     analyzedQuestion: "What is the annual leave policy?",
     retrievedChunks: [],
     evaluatedContext: "",

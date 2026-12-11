@@ -142,6 +142,25 @@ dependencies. Its provider, routing, state, and source-deduplication tests run
 through `npm run test:integration`. Live OpenAI execution remains gated on a
 valid `OPENAI_API_KEY`.
 
+### Phase 9 conversation history
+
+The additive `0005_add_conversations_and_messages` migration adds account-owned
+conversations and ordered messages with structured source references. The
+authenticated API exposes `POST/GET /api/conversations`,
+`GET/DELETE /api/conversations/:id`, and
+`GET /api/conversations/:id/messages`. Chat requests accept either a null
+`conversation_id` (creating a titled conversation after successful AI
+processing) or an existing conversation owned by the authenticated user.
+User and assistant messages are committed together only after the LangGraph
+workflow succeeds.
+
+Follow-up requests pass at most the eight most recent messages (up to 1,200
+characters each) to the workflow. Earlier user questions help prepare the
+retrieval query; earlier assistant messages are explicitly treated as
+untrusted context, never document evidence. Every turn still performs fresh
+owner-scoped document retrieval. The frontend loads actual conversation
+history, messages, and source references from the authenticated APIs.
+
 To build either app, run `npm run build` in its directory. To run its TypeScript
 check, run `npm run typecheck` in its directory.
 
@@ -151,5 +170,5 @@ The current scope includes Phase 1 PostgreSQL/pgvector setup, Phase 2 user
 authentication, Phase 3 document metadata CRUD, Phase 4 PDF upload and text
 extraction, Phase 5 document chunking and embeddings, and Phase 6 retrieval-
 augmented generation. Phase 7 provides the client-side chatbot interface, and
-Phase 8 provides the structured LangGraph RAG workflow. Conversation history is
-not included.
+Phase 8 provides the structured LangGraph RAG workflow. Phase 9 includes
+database-backed conversation history.

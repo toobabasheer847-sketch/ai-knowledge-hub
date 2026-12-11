@@ -9,6 +9,7 @@ import {
 import authRouter from "./routes/auth.routes";
 import { createDocumentsRouter } from "./routes/documents.routes";
 import { createChatRouter } from "./routes/chat.routes";
+import conversationsRouter from "./routes/conversations.routes";
 import {
   createOpenAIChatAnswer,
   type ChatAnswerFactory,
@@ -28,6 +29,7 @@ export function createApp(
   app.use("/api", healthRouter);
   app.use("/api/auth", authRouter);
   app.use("/api/documents", createDocumentsRouter(createEmbeddings));
+  app.use("/api/conversations", conversationsRouter);
   app.use("/api/chat", createChatRouter(createEmbeddings, createChatAnswer));
   app.use(errorHandler);
 

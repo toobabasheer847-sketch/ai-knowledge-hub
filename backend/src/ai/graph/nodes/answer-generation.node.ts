@@ -20,6 +20,7 @@ export function createAnswerGenerationNode(
       state.originalQuestion,
       state.evaluatedContext,
       dependencies.createChatAnswer,
+      state.conversationContext,
     );
 
     return { answer, error: null };

@@ -145,14 +145,18 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
       other.cookie,
     );
     assert.equal(noDocuments.status, 200);
-    assert.deepEqual(await noDocuments.json(), {
-      success: true,
+    const noDocumentsPayload = (await noDocuments.json()) as {
+      success: boolean;
       data: {
-        conversation_id: null,
-        answer: NO_RELEVANT_CONTEXT_ANSWER,
-        sources: [],
-      },
-    });
+        conversation_id: string;
+        answer: string;
+        sources: unknown[];
+      };
+    };
+    assert.equal(noDocumentsPayload.success, true);
+    assert.match(noDocumentsPayload.data.conversation_id, /^[0-9a-f-]{36}$/i);
+    assert.equal(noDocumentsPayload.data.answer, NO_RELEVANT_CONTEXT_ANSWER);
+    assert.deepEqual(noDocumentsPayload.data.sources, []);
     assert.equal(embeddingCalls, 0);
     assert.equal(answerCalls, 0);
 
@@ -242,13 +246,13 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
     const validPayload = (await validResponse.json()) as {
       success: boolean;
       data: {
-        conversation_id: null;
+        conversation_id: string;
         answer: string;
         sources: Array<{ document_id: string; document_title: string }>;
       };
     };
     assert.equal(validPayload.success, true);
-    assert.equal(validPayload.data.conversation_id, null);
+    assert.match(validPayload.data.conversation_id ?? "", /^[0-9a-f-]{36}$/i);
     assert.equal(
       validPayload.data.answer,
       "Supported answer from the uploaded policies.",

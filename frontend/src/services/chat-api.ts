@@ -34,7 +34,10 @@ function isChatResponse(value: unknown): value is { success: true; data: ChatRes
     typeof data === "object" &&
     data !== null &&
     "conversation_id" in data &&
-    data.conversation_id === null &&
+    typeof data.conversation_id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      data.conversation_id,
+    ) &&
     "answer" in data &&
     typeof data.answer === "string" &&
     "sources" in data &&
@@ -63,11 +66,17 @@ function safeErrorMessage(status: number): string {
 }
 
 export const chatApi = {
-  async ask(question: string): Promise<ChatResponse> {
+  async ask(
+    conversationId: string | null,
+    question: string,
+  ): Promise<ChatResponse> {
     try {
       const payload: unknown = await apiRequest<unknown>("/chat", {
         method: "POST",
-        body: JSON.stringify({ conversation_id: null, question }),
+        body: JSON.stringify({
+          conversation_id: conversationId,
+          question,
+        }),
       });
 
       if (!isChatResponse(payload)) {

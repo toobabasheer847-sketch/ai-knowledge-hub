@@ -36,6 +36,13 @@
       "when": 1796985342237,
       "tag": "0004_add_document_chunks",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797005893540,
+      "tag": "0005_add_conversations_and_messages",
+      "breakpoints": true
     }
   ]
 }

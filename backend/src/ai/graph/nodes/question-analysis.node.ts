@@ -29,9 +29,18 @@ export function questionAnalysisNode(
     );
   }
 
+  const priorUserQuestions = state.conversationContext
+    .filter((message) => message.role === "user")
+    .slice(-3)
+    .map((message) => message.content.trim())
+    .filter(Boolean);
+  const retrievalQuestion = priorUserQuestions.length > 0
+    ? `Earlier user questions for retrieval context: ${priorUserQuestions.join(" ")}\nCurrent question: ${analyzedQuestion}`
+    : analyzedQuestion;
+
   return {
     originalQuestion,
-    analyzedQuestion,
+    analyzedQuestion: retrievalQuestion,
     error: null,
   };
 }

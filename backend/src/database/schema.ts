@@ -4,6 +4,7 @@ import {
   foreignKey,
   integer,
   index,
+  jsonb,
   pgTable,
   timestamp,
   text,
@@ -127,5 +128,61 @@ export const documentChunks = pgTable(
       table.embedding.op("vector_cosine_ops"),
     ),
     check("document_chunks_chunk_index_nonnegative", sql`${table.chunkIndex} >= 0`),
+  ],
+);
+
+export type MessageRole = "user" | "assistant";
+
+export interface MessageSource {
+  document_id: string;
+  document_title: string;
+}
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 120 }).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("conversations_user_id_created_at_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+    check(
+      "conversations_title_not_empty",
+      sql`length(trim(${table.title})) > 0`,
+    ),
+  ],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    role: varchar("role", { length: 20 }).$type<MessageRole>().notNull(),
+    content: text("content").notNull(),
+    sources: jsonb("sources")
+      .$type<MessageSource[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("messages_conversation_id_created_at_idx").on(
+      table.conversationId,
+      table.createdAt,
+    ),
+    check(
+      "messages_role_valid",
+      sql`${table.role} IN ('user', 'assistant')`,
+    ),
   ],
 );

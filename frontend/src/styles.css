@@ -1642,6 +1642,20 @@ a {
   list-style: none;
 }
 
+.chat-conversation-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 3px;
+  border-radius: 9px;
+}
+
+.chat-conversation-row:hover,
+.chat-conversation-row.active {
+  background: #f0f2ff;
+}
+
 .chat-conversation-item {
   display: flex;
   width: 100%;
@@ -1656,6 +1670,10 @@ a {
   background: transparent;
   cursor: pointer;
   text-align: left;
+}
+
+.chat-conversation-item:disabled {
+  cursor: wait;
 }
 
 .chat-conversation-item > span:first-child {
@@ -1674,11 +1692,104 @@ a {
 .chat-conversation-item:hover,
 .chat-conversation-item.active {
   color: #475bc8;
-  background: #f0f2ff;
+  background: transparent;
 }
 
 .chat-conversation-item.active > span:first-child {
   color: #5368d8;
+}
+
+.chat-conversation-delete {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  color: #9aa3b3;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 1.1rem;
+  opacity: 0;
+}
+
+.chat-conversation-row:hover .chat-conversation-delete,
+.chat-conversation-row.active .chat-conversation-delete,
+.chat-conversation-delete:focus-visible {
+  opacity: 1;
+}
+
+.chat-conversation-delete:hover:not(:disabled) {
+  color: #b13d45;
+  background: #fff0f0;
+}
+
+.chat-conversation-delete:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.chat-history-status,
+.chat-messages-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: auto 0;
+  padding: 18px 8px;
+  color: #8993a5;
+  font-size: 0.75rem;
+}
+
+.chat-history-status .button-spinner {
+  width: 14px;
+  height: 14px;
+  color: #6879d9;
+}
+
+.chat-history-error {
+  display: grid;
+  gap: 9px;
+  margin: auto 3px;
+  padding: 12px;
+  border: 1px solid #f1c8c9;
+  border-radius: 9px;
+  color: #a32830;
+  background: #fff4f4;
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+.chat-history-error p {
+  margin: 0;
+}
+
+.chat-history-error button {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  color: #a32830;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.chat-history-inline-error {
+  margin: 8px 18px 0;
+  padding: 8px 11px;
+  border-radius: 7px;
+  color: #a32830;
+  background: #fff4f4;
+  font-size: 0.73rem;
+}
+
+.chat-messages-loading {
+  height: 100%;
+  flex-direction: column;
+  font-size: 0.82rem;
 }
 
 .chat-history-note {
