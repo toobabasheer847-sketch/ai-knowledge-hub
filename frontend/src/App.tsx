@@ -6,6 +6,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { CreateDocumentPage } from "./pages/CreateDocumentPage";
 import { DocumentDetailsPage } from "./pages/DocumentDetailsPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
+import { UploadDocumentPage } from "./pages/UploadDocumentPage";
 import { EditDocumentPage } from "./pages/EditDocumentPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -42,6 +43,7 @@ function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/documents/new" element={<CreateDocumentPage />} />
+            <Route path="/documents/upload" element={<UploadDocumentPage />} />
             <Route path="/documents/:id/edit" element={<EditDocumentPage />} />
             <Route path="/documents/:id" element={<DocumentDetailsPage />} />
           </Route>

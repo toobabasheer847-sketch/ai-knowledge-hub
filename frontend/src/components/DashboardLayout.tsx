@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/AuthContext";
 
@@ -20,10 +20,20 @@ export function DashboardLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const notice = readNotice(location.state);
+  const previousPath = useRef(location.pathname);
+  const [routeNotice, setRouteNotice] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   useEffect(() => {
+    if (location.pathname !== previousPath.current) {
+      previousPath.current = location.pathname;
+      if (!notice) {
+        setRouteNotice(null);
+      }
+    }
+
     if (notice) {
+      setRouteNotice(notice);
       navigate(`${location.pathname}${location.search}`, {
         replace: true,
         state: null,
@@ -97,9 +107,9 @@ export function DashboardLayout() {
           </button>
         </header>
         <main className="page-content">
-          {notice && (
+          {routeNotice && (
             <p className="notice" role="status">
-              {notice}
+              {routeNotice}
             </p>
           )}
           <Outlet />

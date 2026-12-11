@@ -12,6 +12,7 @@ export interface Document {
   status: DocumentStatus;
   createdAt: string;
   updatedAt: string;
+  extractedText?: string | null;
 }
 
 export interface DocumentStats {

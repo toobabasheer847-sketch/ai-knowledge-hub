@@ -5,6 +5,7 @@ import {
   getDocument,
   listDocuments,
   updateDocument,
+  uploadDocument,
 } from "../services/documents.service";
 
 export const listUserDocuments: RequestHandler = async (request, response) => {
@@ -17,6 +18,18 @@ export const createUserDocument: RequestHandler = async (
   response,
 ) => {
   const document = await createDocument(request.user!.id, request.body);
+  response.status(201).json({ document });
+};
+
+export const uploadUserDocument: RequestHandler = async (
+  request,
+  response,
+) => {
+  const document = await uploadDocument(
+    request.user!.id,
+    request.body,
+    request.file,
+  );
   response.status(201).json({ document });
 };
 

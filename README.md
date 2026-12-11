@@ -85,15 +85,21 @@ development server proxies `/api` requests to the backend. Set optional
 The frontend provides `/register`, `/login`, and protected `/dashboard` and
 `/documents` screens. Registration intentionally returns to login; session
 checks use the HttpOnly cookie rather than storing a token in browser storage.
-Documents can be created as metadata records without uploading a file; file
-metadata remains empty until a later upload phase.
+Documents can be created as metadata records or uploaded as PDFs from
+`/documents/upload`.
 
 The authenticated document API supports `GET` and `POST /api/documents` and
 `GET`, `PUT`, and `DELETE /api/documents/:id`. List requests accept optional
 `page` and `limit` query parameters and include per-user document statistics.
 Run `npm run test:integration` in `backend` to exercise authentication and
-document CRUD against the configured real PostgreSQL database after migrations
-have been applied.
+document CRUD and PDF upload/text extraction against the configured real
+PostgreSQL database after migrations have been applied. PDF uploads use
+`POST /api/documents/upload` with multipart fields `file` and `title`. Uploaded
+PDFs are limited to 10 MB and stored under `UPLOAD_DIR` with server-generated
+names; extracted text is stored in PostgreSQL separately from the PDF. The
+authenticated `GET /api/documents/:id` response includes extracted text, while
+document lists omit it. Storage paths are never returned by the API, and
+document deletion removes the associated local file.
 
 To build either app, run `npm run build` in its directory. To run its TypeScript
 check, run `npm run typecheck` in its directory.
@@ -101,5 +107,6 @@ check, run `npm run typecheck` in its directory.
 ## Current scope
 
 The current scope includes Phase 1 PostgreSQL/pgvector setup, Phase 2 user
-authentication, and Phase 3 document metadata CRUD. PDF upload, embeddings,
-conversation history, and AI functionality are not included yet.
+authentication, Phase 3 document metadata CRUD, and Phase 4 PDF upload and text
+extraction. Chunking, embeddings, conversation history, and AI functionality
+are not included yet.

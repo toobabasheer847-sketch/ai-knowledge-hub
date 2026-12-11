@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "test:integration": "tsx --test test/auth.integration.test.ts test/documents.integration.test.ts"
+    "test:integration": "tsx --test test/auth.integration.test.ts test/documents.integration.test.ts test/uploads.integration.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -19,6 +19,8 @@
     "drizzle-orm": "^0.45.4",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "pdf-parse": "^2.4.5",
     "pg": "^8.23.1"
   },
   "devDependencies": {
@@ -26,6 +28,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.3",
     "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.3.0",
     "@types/node": "^24.3.1",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",

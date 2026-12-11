@@ -1,7 +1,27 @@
-import { apiRequest } from "./api-client";
+import { apiRequest, apiUpload, type UploadProgress } from "./api-client";
 import type { Document, DocumentListResponse } from "../types/document";
 
 export const documentsApi = {
+  async upload(
+    file: File,
+    title: string,
+    options: {
+      signal?: AbortSignal;
+      onProgress?: (progress: UploadProgress) => void;
+      onUploadComplete?: () => void;
+    } = {},
+  ): Promise<Document> {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("title", title);
+    const result = await apiUpload<{ document: Document }>(
+      "/documents/upload",
+      body,
+      options,
+    );
+    return result.document;
+  },
+
   list(page = 1, limit = 20): Promise<DocumentListResponse> {
     const query = new URLSearchParams({
       page: String(page),

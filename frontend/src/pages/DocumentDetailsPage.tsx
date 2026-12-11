@@ -138,7 +138,7 @@ export function DocumentDetailsPage() {
           <code>{document.id}</code>
         </div>
         <div className="detail-item">
-          <span>File name</span>
+          <span>Original file name</span>
           <strong>{document.fileName ?? "Not uploaded"}</strong>
         </div>
         <div className="detail-item">
@@ -150,6 +150,30 @@ export function DocumentDetailsPage() {
           <strong>{formatDate(document.updatedAt)}</strong>
         </div>
       </div>
+      <section className="content-card extracted-text-card">
+        <div className="extracted-text-heading">
+          <div>
+            <h2>Extracted text</h2>
+            <p>Text extracted from the uploaded PDF.</p>
+          </div>
+        </div>
+        {document.extractedText ? (
+          <pre className="extracted-text">{document.extractedText}</pre>
+        ) : document.status === "Failed" ? (
+          <p className="extraction-message" role="status">
+            Text extraction failed. Upload the PDF again to retry processing.
+          </p>
+        ) : document.status === "Processing" || document.status === "Pending" ? (
+          <p className="extraction-message" role="status">
+            Text extraction is still in progress. Refresh this page to check
+            again.
+          </p>
+        ) : (
+          <p className="extraction-message">
+            No extracted text is available for this document.
+          </p>
+        )}
+      </section>
     </section>
   );
 }

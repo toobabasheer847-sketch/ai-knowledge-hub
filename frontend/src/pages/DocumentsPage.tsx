@@ -68,8 +68,8 @@ export function DocumentsPage() {
             Manage your document records and their processing status.
           </p>
         </div>
-        <Link className="button button-primary heading-primary" to="/documents/new">
-          <span aria-hidden="true">＋</span> Add document
+        <Link className="button button-primary heading-primary" to="/documents/upload">
+          <span aria-hidden="true">↑</span> Upload a PDF
         </Link>
       </div>
 
@@ -138,9 +138,12 @@ export function DocumentsPage() {
           <div className="empty-state">
             <span className="empty-icon" aria-hidden="true">▤</span>
             <h3>No documents yet</h3>
-            <p>Create your first document record to get started.</p>
-            <Link className="button button-primary" to="/documents/new">
-              Add document
+            <p>Upload a PDF to extract and keep its text in your library.</p>
+            <Link className="button button-primary" to="/documents/upload">
+              Upload a PDF
+            </Link>
+            <Link className="text-link empty-create-link" to="/documents/new">
+              Create a record without a file
             </Link>
           </div>
         )}

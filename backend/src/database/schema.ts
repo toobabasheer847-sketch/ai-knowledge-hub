@@ -4,6 +4,7 @@ import {
   index,
   pgTable,
   timestamp,
+  text,
   uniqueIndex,
   uuid,
   varchar,
@@ -56,6 +57,7 @@ export const documents = pgTable(
     title: varchar("title", { length: 255 }).notNull(),
     fileName: varchar("file_name", { length: 255 }),
     filePath: varchar("file_path", { length: 1024 }),
+    extractedText: text("extracted_text"),
     status: varchar("status", { length: 20 })
       .$type<DocumentStatus>()
       .notNull()
