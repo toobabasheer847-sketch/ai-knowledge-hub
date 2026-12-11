@@ -77,6 +77,14 @@ export function DashboardLayout() {
             <span aria-hidden="true">⌂</span> Overview
           </NavLink>
           <NavLink
+            to="/chat"
+            className={({ isActive }) =>
+              `sidebar-link${isActive ? " active" : ""}`
+            }
+          >
+            <span aria-hidden="true">✦</span> AI Chat
+          </NavLink>
+          <NavLink
             to="/documents"
             className={({ isActive }) =>
               `sidebar-link${isActive ? " active" : ""}`

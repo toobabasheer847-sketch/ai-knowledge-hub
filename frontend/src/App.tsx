@@ -10,6 +10,7 @@ import { UploadDocumentPage } from "./pages/UploadDocumentPage";
 import { EditDocumentPage } from "./pages/EditDocumentPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { ChatPage } from "./pages/ChatPage";
 
 function App() {
   return (
@@ -41,6 +42,7 @@ function App() {
             }
           >
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/chat" element={<ChatPage />} />
             <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/documents/new" element={<CreateDocumentPage />} />
             <Route path="/documents/upload" element={<UploadDocumentPage />} />
