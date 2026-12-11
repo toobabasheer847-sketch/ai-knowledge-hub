@@ -8,11 +8,17 @@ import {
 } from "./services/document-chunks.service";
 import authRouter from "./routes/auth.routes";
 import { createDocumentsRouter } from "./routes/documents.routes";
+import { createChatRouter } from "./routes/chat.routes";
+import {
+  createOpenAIChatAnswer,
+  type ChatAnswerFactory,
+} from "./services/rag.service";
 import healthRouter from "./routes/health.routes";
 import { errorHandler } from "./middleware/error-handler";
 
 export function createApp(
   createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
+  createChatAnswer: ChatAnswerFactory = createOpenAIChatAnswer,
 ) {
   const app = express();
 
@@ -22,6 +28,7 @@ export function createApp(
   app.use("/api", healthRouter);
   app.use("/api/auth", authRouter);
   app.use("/api/documents", createDocumentsRouter(createEmbeddings));
+  app.use("/api/chat", createChatRouter(createEmbeddings, createChatAnswer));
   app.use(errorHandler);
 
   return app;

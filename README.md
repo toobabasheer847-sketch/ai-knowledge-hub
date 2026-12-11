@@ -30,10 +30,11 @@ npm run dev
 ```
 
 Set the values in `backend/.env` before starting the API. `DATABASE_URL`,
-`JWT_SECRET`, `OPENAI_API_KEY`, `FRONTEND_URL`, and `UPLOAD_DIR` are required;
-`PORT` defaults to `3000`. `.env` is ignored by Git; do not commit credentials.
-Use a long, random value for `JWT_SECRET`. Set `NODE_ENV=production` when
-deploying so authentication cookies are marked `Secure`.
+`JWT_SECRET`, `FRONTEND_URL`, and `UPLOAD_DIR` are required; `OPENAI_API_KEY`
+is required for PDF embedding and RAG but not for starting the API. `PORT`
+defaults to `3000`. `.env` is ignored by Git; do not commit credentials. Use a
+long, random value for `JWT_SECRET`. Set `NODE_ENV=production` when deploying so
+authentication cookies are marked `Secure`.
 
 ### PostgreSQL database
 
@@ -108,6 +109,24 @@ status and can be retried by its owner with
 `POST /api/documents/:id/process`. Existing chunks are reused when their content
 still matches the extracted text.
 
+### Phase 6 RAG API
+
+`POST /api/chat` requires authentication and accepts
+`{"conversation_id":null,"question":"..."}`. It embeds the question with
+`text-embedding-3-small`, retrieves up to five chunks owned by the signed-in
+user from successfully processed documents using pgvector cosine distance,
+then answers with LangChain's `gpt-4.1-mini` integration. Responses contain
+only source document IDs and titles returned by PostgreSQL; embeddings and
+conversation history are not exposed or persisted.
+
+`RAG_MAX_COSINE_DISTANCE` optionally sets the maximum cosine distance for
+retrieved chunks (default `0.4`, equivalent to cosine similarity of at least
+`0.6`). This cutoff is applied before generation; an empty retrieval returns
+the standard “could not find” response without an LLM request. Tune the value
+against representative uploaded documents and questions for the deployment.
+The backend integration suite includes mocked-provider PostgreSQL tests and a
+real-provider end-to-end test that runs when `OPENAI_API_KEY` is configured.
+
 To build either app, run `npm run build` in its directory. To run its TypeScript
 check, run `npm run typecheck` in its directory.
 
@@ -115,5 +134,6 @@ check, run `npm run typecheck` in its directory.
 
 The current scope includes Phase 1 PostgreSQL/pgvector setup, Phase 2 user
 authentication, Phase 3 document metadata CRUD, Phase 4 PDF upload and text
-extraction, and Phase 5 document chunking and embeddings. Retrieval-augmented
-generation, conversation history, and chatbot functionality are not included.
+extraction, Phase 5 document chunking and embeddings, and Phase 6 retrieval-
+augmented generation. Conversation history and the chatbot interface are not
+included.

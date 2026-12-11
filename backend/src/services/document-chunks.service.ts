@@ -13,6 +13,14 @@ export const EMBEDDING_MODEL = "text-embedding-3-small";
 export const EMBEDDING_DIMENSIONS = 1536;
 const EMBEDDING_BATCH_SIZE = 64;
 
+export function getOpenAIAPIKey(configuredKey: string | undefined): string {
+  if (!configuredKey) {
+    throw new AppError(503, "OpenAI API key is not configured.");
+  }
+
+  return configuredKey;
+}
+
 export class EmbeddingGenerationError extends Error {
   constructor(cause: unknown) {
     super("The embedding provider could not process this document.", { cause });
@@ -24,7 +32,7 @@ export type EmbeddingFactory = () => EmbeddingsInterface<number[]>;
 
 export function createOpenAIEmbeddings(): OpenAIEmbeddings {
   return new OpenAIEmbeddings({
-    apiKey: env.OPENAI_API_KEY,
+    apiKey: getOpenAIAPIKey(env.OPENAI_API_KEY),
     model: EMBEDDING_MODEL,
     dimensions: EMBEDDING_DIMENSIONS,
     batchSize: EMBEDDING_BATCH_SIZE,
@@ -45,7 +53,7 @@ export async function splitDocumentText(content: string): Promise<string[]> {
   return (await splitter.splitText(content)).filter((chunk) => chunk.trim().length > 0);
 }
 
-function isValidEmbedding(value: unknown): value is number[] {
+export function isValidEmbedding(value: unknown): value is number[] {
   return (
     Array.isArray(value) &&
     value.length === EMBEDDING_DIMENSIONS &&

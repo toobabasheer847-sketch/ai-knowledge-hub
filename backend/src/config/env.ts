@@ -3,7 +3,6 @@ import "dotenv/config";
 const requiredEnvironmentVariables = [
   "DATABASE_URL",
   "JWT_SECRET",
-  "OPENAI_API_KEY",
   "FRONTEND_URL",
   "UPLOAD_DIR",
 ] as const;
@@ -42,12 +41,25 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("PORT must be an integer between 1 and 65535.");
 }
 
+const ragMaxCosineDistanceValue = process.env.RAG_MAX_COSINE_DISTANCE?.trim();
+const ragMaxCosineDistance = ragMaxCosineDistanceValue
+  ? Number(ragMaxCosineDistanceValue)
+  : 0.4;
+if (
+  !Number.isFinite(ragMaxCosineDistance) ||
+  ragMaxCosineDistance < 0 ||
+  ragMaxCosineDistance > 2
+) {
+  throw new Error("RAG_MAX_COSINE_DISTANCE must be a number between 0 and 2.");
+}
+
 export const env = {
   PORT: port,
   NODE_ENV: process.env.NODE_ENV?.trim() || "development",
   DATABASE_URL: getRequiredEnvironmentVariable("DATABASE_URL"),
   JWT_SECRET: getRequiredEnvironmentVariable("JWT_SECRET"),
-  OPENAI_API_KEY: getRequiredEnvironmentVariable("OPENAI_API_KEY"),
+  OPENAI_API_KEY: process.env.OPENAI_API_KEY?.trim() || undefined,
   FRONTEND_URL: getRequiredEnvironmentVariable("FRONTEND_URL"),
   UPLOAD_DIR: getRequiredEnvironmentVariable("UPLOAD_DIR"),
+  RAG_MAX_COSINE_DISTANCE: ragMaxCosineDistance,
 } as const;
