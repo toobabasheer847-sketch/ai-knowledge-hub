@@ -127,6 +127,21 @@ against representative uploaded documents and questions for the deployment.
 The backend integration suite includes mocked-provider PostgreSQL tests and a
 real-provider end-to-end test that runs when `OPENAI_API_KEY` is configured.
 
+### Phase 8 LangGraph workflow
+
+`POST /api/chat` is executed through a LangGraph.js workflow using
+`@langchain/langgraph` 1.7.9. The graph validates and analyzes the question,
+retrieves owner-scoped Completed-document chunks through the existing Phase 6
+vector service, evaluates them against `RAG_MAX_COSINE_DISTANCE`, conditionally
+routes relevant context to grounded `gpt-4.1-mini` answer generation or routes
+irrelevant context to the no-LLM fallback, and then prepares the compatible
+chat response.
+
+The workflow is independently testable with mocked retrieval and answer
+dependencies. Its provider, routing, state, and source-deduplication tests run
+through `npm run test:integration`. Live OpenAI execution remains gated on a
+valid `OPENAI_API_KEY`.
+
 To build either app, run `npm run build` in its directory. To run its TypeScript
 check, run `npm run typecheck` in its directory.
 
@@ -135,5 +150,6 @@ check, run `npm run typecheck` in its directory.
 The current scope includes Phase 1 PostgreSQL/pgvector setup, Phase 2 user
 authentication, Phase 3 document metadata CRUD, Phase 4 PDF upload and text
 extraction, Phase 5 document chunking and embeddings, and Phase 6 retrieval-
-augmented generation. Conversation history and the chatbot interface are not
-included.
+augmented generation. Phase 7 provides the client-side chatbot interface, and
+Phase 8 provides the structured LangGraph RAG workflow. Conversation history is
+not included.
