@@ -1,6 +1,8 @@
 import {
   check,
   customType,
+  foreignKey,
+  integer,
   index,
   pgTable,
   timestamp,
@@ -66,6 +68,7 @@ export const documents = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => [
+    uniqueIndex("documents_id_user_id_unique").on(table.id, table.userId),
     index("documents_user_id_idx").on(table.userId),
     index("documents_user_id_created_at_idx").on(
       table.userId,
@@ -93,3 +96,36 @@ export const vector1536 = customType<{
   },
   fromDriver: (value) => value.slice(1, -1).split(",").map(Number),
 });
+
+export const documentChunks = pgTable(
+  "document_chunks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    documentId: uuid("document_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    embedding: vector1536("embedding").notNull(),
+    chunkIndex: integer("chunk_index").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.documentId, table.userId],
+      foreignColumns: [documents.id, documents.userId],
+      name: "document_chunks_document_user_id_fk",
+    }).onDelete("cascade"),
+    index("document_chunks_document_id_idx").on(table.documentId),
+    index("document_chunks_user_id_idx").on(table.userId),
+    uniqueIndex("document_chunks_document_chunk_index_unique").on(
+      table.documentId,
+      table.chunkIndex,
+    ),
+    index("document_chunks_embedding_hnsw_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
+    check("document_chunks_chunk_index_nonnegative", sql`${table.chunkIndex} >= 0`),
+  ],
+);

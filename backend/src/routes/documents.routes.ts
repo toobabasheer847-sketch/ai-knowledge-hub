@@ -1,23 +1,39 @@
 import { Router } from "express";
 import {
   createUserDocument,
+  createProcessUserDocument,
+  createUploadUserDocument,
   deleteUserDocument,
   getUserDocument,
   listUserDocuments,
   updateUserDocument,
-  uploadUserDocument,
 } from "../controllers/documents.controller";
 import { requireAuthentication } from "../middleware/authenticate";
 import { receivePdfUpload } from "../middleware/upload-pdf";
+import {
+  createOpenAIEmbeddings,
+  type EmbeddingFactory,
+} from "../services/document-chunks.service";
 
-const documentsRouter = Router();
+export function createDocumentsRouter(
+  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
+) {
+  const documentsRouter = Router();
 
-documentsRouter.use(requireAuthentication);
-documentsRouter.get("/", listUserDocuments);
-documentsRouter.post("/upload", receivePdfUpload, uploadUserDocument);
-documentsRouter.post("/", createUserDocument);
-documentsRouter.get("/:id", getUserDocument);
-documentsRouter.put("/:id", updateUserDocument);
-documentsRouter.delete("/:id", deleteUserDocument);
+  documentsRouter.use(requireAuthentication);
+  documentsRouter.get("/", listUserDocuments);
+  documentsRouter.post(
+    "/upload",
+    receivePdfUpload,
+    createUploadUserDocument(createEmbeddings),
+  );
+  documentsRouter.post("/:id/process", createProcessUserDocument(createEmbeddings));
+  documentsRouter.post("/", createUserDocument);
+  documentsRouter.get("/:id", getUserDocument);
+  documentsRouter.put("/:id", updateUserDocument);
+  documentsRouter.delete("/:id", deleteUserDocument);
 
-export default documentsRouter;
+  return documentsRouter;
+}
+
+export default createDocumentsRouter();

@@ -3,10 +3,15 @@ import { randomUUID } from "node:crypto";
 import { mkdir, open, unlink } from "node:fs/promises";
 import path from "node:path";
 import { PDFParse } from "pdf-parse";
+import type { EmbeddingsInterface } from "@langchain/core/embeddings";
 import { db } from "../database/client";
 import { env } from "../config/env";
 import { documents, type DocumentStatus } from "../database/schema";
 import { AppError } from "../errors/app-error";
+import {
+  EmbeddingGenerationError,
+  processDocumentChunks,
+} from "./document-chunks.service";
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
@@ -251,6 +256,7 @@ export async function uploadDocument(
   userId: string,
   input: unknown,
   file: Express.Multer.File | undefined,
+  embeddings: EmbeddingsInterface<number[]>,
 ): Promise<DocumentDetails> {
   const { title } = readTitle(input);
   if (!file) {
@@ -289,6 +295,7 @@ export async function uploadDocument(
     .returning();
 
   let fileCreated = false;
+  let extractedText: string | null = null;
   try {
     await mkdir(path.resolve(env.UPLOAD_DIR), { recursive: true });
     const storedFile = await open(fullFilePath, "wx");
@@ -298,17 +305,12 @@ export async function uploadDocument(
     } finally {
       await storedFile.close();
     }
-    await db
-      .update(documents)
-      .set({ filePath: storedFileName, updatedAt: sql`now()` })
-      .where(and(eq(documents.id, created.id), eq(documents.userId, userId)));
-
-    const extractedText = await extractPdfText(file.buffer);
+    extractedText = await extractPdfText(file.buffer);
     const [completed] = await db
       .update(documents)
       .set({
+        filePath: storedFileName,
         extractedText,
-        status: "Completed",
         updatedAt: sql`now()`,
       })
       .where(and(eq(documents.id, created.id), eq(documents.userId, userId)))
@@ -318,19 +320,30 @@ export async function uploadDocument(
       throw new Error("Uploaded document record was not found.");
     }
 
-    return toDocumentDetails(completed);
+    await processDocumentChunks(userId, created.id, embeddings);
+    const [processed] = await db
+      .update(documents)
+      .set({ status: "Completed", updatedAt: sql`now()` })
+      .where(and(eq(documents.id, created.id), eq(documents.userId, userId)))
+      .returning();
+    if (!processed) {
+      throw new AppError(404, "Document not found.");
+    }
+
+    return toDocumentDetails(processed);
   } catch (error) {
+    const extractionFailed = error instanceof PdfContentError;
     await db
       .update(documents)
       .set({
-        extractedText: null,
+        extractedText: extractionFailed ? null : extractedText,
         status: "Failed",
         filePath: fileCreated ? storedFileName : null,
         updatedAt: sql`now()`,
       })
       .where(and(eq(documents.id, created.id), eq(documents.userId, userId)));
 
-    if (fileCreated) {
+    if (extractedText === null && fileCreated) {
       await removeStoredFile(storedFileName);
       await db
         .update(documents)
@@ -341,7 +354,81 @@ export async function uploadDocument(
     if (error instanceof PdfContentError) {
       throw new AppError(422, error.message);
     }
+    if (error instanceof EmbeddingGenerationError) {
+      throw new AppError(
+        502,
+        "Text extraction succeeded, but embedding generation failed. Retry processing.",
+      );
+    }
+    if (error instanceof AppError) {
+      throw error;
+    }
 
+    throw new AppError(500, "The document could not be processed. Please retry.");
+  }
+}
+
+export async function processExistingDocument(
+  userId: string,
+  id: unknown,
+  embeddings: EmbeddingsInterface<number[]>,
+): Promise<DocumentDetails> {
+  const documentId = validateDocumentId(id);
+  const ownership = and(
+    eq(documents.id, documentId),
+    eq(documents.userId, userId),
+  );
+  const [existing] = await db
+    .select()
+    .from(documents)
+    .where(ownership)
+    .limit(1);
+
+  if (!existing) {
+    throw new AppError(404, "Document not found.");
+  }
+  if (!existing.extractedText?.trim()) {
+    throw new AppError(422, "This document has no extracted text to process.");
+  }
+  if (existing.status === "Processing") {
+    throw new AppError(409, "Document processing is already in progress.");
+  }
+
+  const [processing] = await db
+    .update(documents)
+    .set({ status: "Processing", updatedAt: sql`now()` })
+    .where(and(ownership, eq(documents.status, existing.status)))
+    .returning();
+  if (!processing) {
+    throw new AppError(409, "Document processing is already in progress.");
+  }
+
+  try {
+    await processDocumentChunks(userId, documentId, embeddings);
+    const [completed] = await db
+      .update(documents)
+      .set({ status: "Completed", updatedAt: sql`now()` })
+      .where(ownership)
+      .returning();
+    if (!completed) {
+      throw new AppError(404, "Document not found.");
+    }
+    return toDocumentDetails(completed);
+  } catch (error) {
+    await db
+      .update(documents)
+      .set({ status: "Failed", updatedAt: sql`now()` })
+      .where(ownership);
+
+    if (error instanceof EmbeddingGenerationError) {
+      throw new AppError(
+        502,
+        "Text extraction succeeded, but embedding generation failed. Retry processing.",
+      );
+    }
+    if (error instanceof AppError) {
+      throw error;
+    }
     throw new AppError(500, "The document could not be processed. Please retry.");
   }
 }

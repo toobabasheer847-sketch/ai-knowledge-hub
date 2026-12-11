@@ -29,6 +29,13 @@
       "when": 1796983534788,
       "tag": "0003_add_document_extracted_text",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796985342237,
+      "tag": "0004_add_document_chunks",
+      "breakpoints": true
     }
   ]
 }

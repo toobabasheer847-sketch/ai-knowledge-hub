@@ -37,6 +37,14 @@ export const documentsApi = {
     return result.document;
   },
 
+  async process(id: string): Promise<Document> {
+    const result = await apiRequest<{ document: Document }>(
+      `/documents/${encodeURIComponent(id)}/process`,
+      { method: "POST" },
+    );
+    return result.document;
+  },
+
   async create(title: string): Promise<Document> {
     const result = await apiRequest<{ document: Document }>("/documents", {
       method: "POST",

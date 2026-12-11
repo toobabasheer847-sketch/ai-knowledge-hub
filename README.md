@@ -99,7 +99,14 @@ PDFs are limited to 10 MB and stored under `UPLOAD_DIR` with server-generated
 names; extracted text is stored in PostgreSQL separately from the PDF. The
 authenticated `GET /api/documents/:id` response includes extracted text, while
 document lists omit it. Storage paths are never returned by the API, and
-document deletion removes the associated local file.
+document deletion removes the associated local file. Successfully extracted
+text is split into ordered 1000-character chunks with 150-character overlap and
+embedded using OpenAI's `text-embedding-3-small` model (1536 dimensions). Chunks
+are stored separately in PostgreSQL with pgvector; vectors are not returned by
+the document API. A failed embedding operation leaves the document in `Failed`
+status and can be retried by its owner with
+`POST /api/documents/:id/process`. Existing chunks are reused when their content
+still matches the extracted text.
 
 To build either app, run `npm run build` in its directory. To run its TypeScript
 check, run `npm run typecheck` in its directory.
@@ -107,6 +114,6 @@ check, run `npm run typecheck` in its directory.
 ## Current scope
 
 The current scope includes Phase 1 PostgreSQL/pgvector setup, Phase 2 user
-authentication, Phase 3 document metadata CRUD, and Phase 4 PDF upload and text
-extraction. Chunking, embeddings, conversation history, and AI functionality
-are not included yet.
+authentication, Phase 3 document metadata CRUD, Phase 4 PDF upload and text
+extraction, and Phase 5 document chunking and embeddings. Retrieval-augmented
+generation, conversation history, and chatbot functionality are not included.

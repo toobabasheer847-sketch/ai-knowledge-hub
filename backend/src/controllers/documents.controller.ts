@@ -1,9 +1,14 @@
 import type { RequestHandler } from "express";
 import {
+  type EmbeddingFactory,
+  createOpenAIEmbeddings,
+} from "../services/document-chunks.service";
+import {
   createDocument,
   deleteDocument,
   getDocument,
   listDocuments,
+  processExistingDocument,
   updateDocument,
   uploadDocument,
 } from "../services/documents.service";
@@ -21,17 +26,32 @@ export const createUserDocument: RequestHandler = async (
   response.status(201).json({ document });
 };
 
-export const uploadUserDocument: RequestHandler = async (
-  request,
-  response,
-) => {
-  const document = await uploadDocument(
-    request.user!.id,
-    request.body,
-    request.file,
-  );
-  response.status(201).json({ document });
-};
+export function createUploadUserDocument(
+  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
+): RequestHandler {
+  return async (request, response) => {
+    const document = await uploadDocument(
+      request.user!.id,
+      request.body,
+      request.file,
+      createEmbeddings(),
+    );
+    response.status(201).json({ document });
+  };
+}
+
+export function createProcessUserDocument(
+  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
+): RequestHandler {
+  return async (request, response) => {
+    const document = await processExistingDocument(
+      request.user!.id,
+      request.params.id,
+      createEmbeddings(),
+    );
+    response.json({ document });
+  };
+}
 
 export const getUserDocument: RequestHandler = async (request, response) => {
   const document = await getDocument(request.user!.id, request.params.id);

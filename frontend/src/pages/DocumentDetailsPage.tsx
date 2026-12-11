@@ -17,6 +17,7 @@ export function DocumentDetailsPage() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -76,6 +77,22 @@ export function DocumentDetailsPage() {
     }
   }
 
+  async function handleRetryProcessing() {
+    setIsProcessing(true);
+    setError(null);
+    try {
+      setDocument(await documentsApi.process(id));
+    } catch (processingError) {
+      setError(
+        processingError instanceof Error
+          ? processingError.message
+          : "The document could not be processed. Please retry.",
+      );
+    } finally {
+      setIsProcessing(false);
+    }
+  }
+
   if (isLoading) {
     return <p className="inline-loading" role="status">Loading document…</p>;
   }
@@ -104,6 +121,16 @@ export function DocumentDetailsPage() {
           </p>
         </div>
         <div className="heading-actions">
+          {document.status === "Failed" && (
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={() => void handleRetryProcessing()}
+              disabled={isProcessing}
+            >
+              {isProcessing ? "Processing…" : "Retry processing"}
+            </button>
+          )}
           <Link
             className="button button-secondary"
             to={`/documents/${document.id}/edit`}
@@ -161,7 +188,7 @@ export function DocumentDetailsPage() {
           <pre className="extracted-text">{document.extractedText}</pre>
         ) : document.status === "Failed" ? (
           <p className="extraction-message" role="status">
-            Text extraction failed. Upload the PDF again to retry processing.
+            Processing failed. Retry processing to generate the document chunks.
           </p>
         ) : document.status === "Processing" || document.status === "Pending" ? (
           <p className="extraction-message" role="status">
