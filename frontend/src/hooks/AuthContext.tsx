@@ -7,7 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ApiError, authApi } from "../services/auth-api";
+import { ApiError } from "../services/api-client";
+import { authApi } from "../services/auth-api";
 import type { User } from "../types/auth";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "error";

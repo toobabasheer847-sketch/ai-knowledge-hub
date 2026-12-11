@@ -82,17 +82,24 @@ development server proxies `/api` requests to the backend. Set optional
 `VITE_API_URL` when the frontend should call a different API base URL.
 `FRONTEND_URL` must match the browser frontend origin for credentialed CORS.
 
-The frontend provides `/register`, `/login`, and a protected `/dashboard`.
-Registration intentionally returns to login; login and dashboard session
+The frontend provides `/register`, `/login`, and protected `/dashboard` and
+`/documents` screens. Registration intentionally returns to login; session
 checks use the HttpOnly cookie rather than storing a token in browser storage.
-Run `npm run test:integration` in `backend` to exercise authentication against
-the configured real PostgreSQL database after migrations have been applied.
+Documents can be created as metadata records without uploading a file; file
+metadata remains empty until a later upload phase.
+
+The authenticated document API supports `GET` and `POST /api/documents` and
+`GET`, `PUT`, and `DELETE /api/documents/:id`. List requests accept optional
+`page` and `limit` query parameters and include per-user document statistics.
+Run `npm run test:integration` in `backend` to exercise authentication and
+document CRUD against the configured real PostgreSQL database after migrations
+have been applied.
 
 To build either app, run `npm run build` in its directory. To run its TypeScript
 check, run `npm run typecheck` in its directory.
 
 ## Current scope
 
-The current scope includes Phase 1 PostgreSQL/pgvector setup and Phase 2 user
-authentication. Document CRUD, PDF upload, embeddings, conversation history,
-and AI functionality are not included yet.
+The current scope includes Phase 1 PostgreSQL/pgvector setup, Phase 2 user
+authentication, and Phase 3 document metadata CRUD. PDF upload, embeddings,
+conversation history, and AI functionality are not included yet.

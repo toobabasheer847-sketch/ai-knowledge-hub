@@ -12,5 +12,15 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "type" in error &&
+    error.type === "entity.parse.failed"
+  ) {
+    response.status(400).json({ error: "Request body must be valid JSON." });
+    return;
+  }
+
   response.status(500).json({ error: "Internal server error." });
 };

@@ -40,6 +40,43 @@ export const authSessions = pgTable(
   ],
 );
 
+export type DocumentStatus =
+  | "Pending"
+  | "Processing"
+  | "Completed"
+  | "Failed";
+
+export const documents = pgTable(
+  "documents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 255 }).notNull(),
+    fileName: varchar("file_name", { length: 255 }),
+    filePath: varchar("file_path", { length: 1024 }),
+    status: varchar("status", { length: 20 })
+      .$type<DocumentStatus>()
+      .notNull()
+      .default("Pending"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("documents_user_id_idx").on(table.userId),
+    index("documents_user_id_created_at_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+    check("documents_title_not_empty", sql`length(trim(${table.title})) > 0`),
+    check(
+      "documents_status_valid",
+      sql`${table.status} IN ('Pending', 'Processing', 'Completed', 'Failed')`,
+    ),
+  ],
+);
+
 export const vector1536 = customType<{
   data: number[];
   driverData: string;

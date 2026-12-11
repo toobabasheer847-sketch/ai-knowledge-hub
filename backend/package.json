@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "test:integration": "tsx --test test/auth.integration.test.ts"
+    "test:integration": "tsx --test test/auth.integration.test.ts test/documents.integration.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
