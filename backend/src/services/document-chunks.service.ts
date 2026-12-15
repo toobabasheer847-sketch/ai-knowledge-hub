@@ -38,11 +38,9 @@ export function createOpenRouterEmbeddings(
     model: EMBEDDING_MODEL,
     dimensions: EMBEDDING_DIMENSIONS,
     batchSize: EMBEDDING_BATCH_SIZE,
-    configuration: {
-      baseURL: env.OPENROUTER_BASE_URL,
-      maxRetries: 3,
-      timeout: 60_000,
-    },
+    timeout: 60_000,
+    maxRetries: 3,
+    configuration: { baseURL: env.OPENROUTER_BASE_URL },
   });
 }
 

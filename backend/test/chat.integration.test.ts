@@ -58,8 +58,12 @@ test("OpenRouter LangChain factories initialize the configured models and endpoi
     Reflect.get(embeddingClientConfig, "baseURL"),
     env.OPENROUTER_BASE_URL,
   );
+  assert.equal(Reflect.has(embeddingClientConfig, "timeout"), false);
+  assert.equal(Reflect.has(embeddingClientConfig, "maxRetries"), false);
   assert.equal(embeddings.model, "openai/text-embedding-3-small");
   assert.equal(embeddings.dimensions, 1536);
+  assert.equal(embeddings.timeout, 60_000);
+  assert.equal(Reflect.get(embeddings.caller, "maxRetries"), 3);
   assert.equal(chatModel.apiKey, testKey);
   assert.equal(chatModel.model, "openai/gpt-4.1-mini");
   assert.equal(chatModel.clientConfig.apiKey, testKey);
