@@ -9,11 +9,36 @@ import { eq } from "drizzle-orm";
 import { env } from "../src/config/env";
 import { createApp } from "../src/app";
 import { closeDatabaseConnection, db } from "../src/database/client";
-import { documents, users } from "../src/database/schema";
+import { documentChunks, documents, users } from "../src/database/schema";
 import { NO_RELEVANT_CONTEXT_ANSWER } from "../src/services/rag.service";
 
 function createPdf(content: string): Buffer {
-  const stream = `BT /F1 12 Tf 72 720 Td (${content}) Tj ET`;
+  const lines = content.split(/\r?\n/).flatMap((paragraph) => {
+    const wrapped: string[] = [];
+    let line = "";
+    for (const word of paragraph.split(/\s+/)) {
+      if (line && `${line} ${word}`.length > 90) {
+        wrapped.push(line);
+        line = word;
+      } else {
+        line = line ? `${line} ${word}` : word;
+      }
+    }
+    if (line) {
+      wrapped.push(line);
+    }
+    return wrapped;
+  });
+  const textOperators = lines
+    .map((line) => {
+      const escapedLine = line
+        .replace(/\\/g, "\\\\")
+        .replace(/\(/g, "\\(")
+        .replace(/\)/g, "\\)");
+      return `(${escapedLine}) Tj T*`;
+    })
+    .join(" ");
+  const stream = `BT /F1 12 Tf 14 TL 72 760 Td ${textOperators} ET`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -37,7 +62,7 @@ function createPdf(content: string): Buffer {
 }
 
 test(
-  "real OpenRouter RAG end-to-end uses an uploaded PDF and returns grounded PostgreSQL sources",
+  "real OpenRouter RAG answers BrightPath multi-fact and missing-information questions",
   {
     skip:
       !env.OPENROUTER_API_KEY ||
@@ -48,9 +73,14 @@ test(
   },
   async () => {
     const email = `chat-e2e-${randomUUID()}@example.test`;
-    const documentTitle = `Annual Leave Policy ${randomUUID()}.pdf`;
-    const policyText =
-      "Annual leave policy: full-time employees receive exactly 20 paid annual leave days each calendar year. Employees must submit leave requests to their manager at least 10 business days in advance.";
+    const documentTitle = `BrightPath Digital ${randomUUID()}.pdf`;
+    const brightPathText = [
+      "BrightPath Digital provides Web Application Development, Workflow Automation, and Data Reporting.",
+      "Its Web Application Development team plans, designs, implements, and maintains modern web products for client organizations. The team supports user experience design, frontend interfaces, backend services, integrations, testing, deployment, and ongoing improvements. Projects are tailored to each client's goals and are delivered with attention to reliability, accessibility, and maintainability.",
+      "Its Workflow Automation team helps organizations reduce repetitive manual work by mapping existing processes and building automated workflows. Services include connecting business systems, routing tasks, applying approval steps, handling routine updates, and monitoring workflow outcomes. Implementations are designed around the client's process requirements and are reviewed as those requirements evolve.",
+      "Its Data Reporting team organizes business information into useful reports and dashboards. Services include preparing data, defining reporting metrics, designing visual summaries, and helping teams understand trends in their operational information. Reporting work is shaped around the questions clients need to answer and the data available to support those answers.",
+      "BrightPath Digital's office location is Lahore, Pakistan.",
+    ].join("\n\n");
     const app = createApp();
     let server: Server | undefined;
 
@@ -88,8 +118,8 @@ test(
       const form = new FormData();
       form.append(
         "file",
-        new Blob([createPdf(policyText)], { type: "application/pdf" }),
-        "annual-leave-policy.pdf",
+        new Blob([createPdf(brightPathText)], { type: "application/pdf" }),
+        "brightpath-digital.pdf",
       );
       form.append("title", documentTitle);
       const upload = await fetch(`${baseUrl}/api/documents/upload`, {
@@ -104,8 +134,18 @@ test(
       };
       assert.equal(uploaded.document.status, "Completed");
       assert.equal(uploaded.document.title, documentTitle);
+      const uploadedChunks = await db
+        .select({ content: documentChunks.content })
+        .from(documentChunks)
+        .where(eq(documentChunks.documentId, uploaded.document.id));
+      assert.ok(
+        uploadedChunks.some((chunk) =>
+          chunk.content.includes("Lahore, Pakistan"),
+        ),
+        uploadedChunks.map((chunk) => chunk.content).join("\n"),
+      );
 
-      const answerResponse = await fetch(`${baseUrl}/api/chat`, {
+      const servicesResponse = await fetch(`${baseUrl}/api/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -113,11 +153,11 @@ test(
         },
         body: JSON.stringify({
           conversation_id: null,
-          question: "How many paid annual leave days do full-time employees receive?",
+          question: "What services does BrightPath Digital provide?",
         }),
       });
-      assert.equal(answerResponse.status, 200);
-      const answerPayload = (await answerResponse.json()) as {
+      assert.equal(servicesResponse.status, 200);
+      const servicesPayload = (await servicesResponse.json()) as {
         success: boolean;
         data: {
           conversation_id: string;
@@ -125,15 +165,81 @@ test(
           sources: Array<{ document_id: string; document_title: string }>;
         };
       };
-      assert.equal(answerPayload.success, true);
-      assert.match(answerPayload.data.conversation_id, /^[0-9a-f-]{36}$/i);
-      assert.match(answerPayload.data.answer, /\b20\b/);
-      assert.deepEqual(answerPayload.data.sources, [
+      assert.equal(servicesPayload.success, true);
+      assert.match(servicesPayload.data.conversation_id, /^[0-9a-f-]{36}$/i);
+      for (const service of [
+        "Web Application Development",
+        "Workflow Automation",
+        "Data Reporting",
+      ]) {
+        assert.match(servicesPayload.data.answer, new RegExp(service, "i"));
+      }
+      assert.deepEqual(servicesPayload.data.sources, [
         {
           document_id: uploaded.document.id,
           document_title: documentTitle,
         },
       ]);
+
+      const locationResponse = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: authCookie,
+        },
+        body: JSON.stringify({
+          conversation_id: servicesPayload.data.conversation_id,
+          question: "What is its office location?",
+        }),
+      });
+      assert.equal(locationResponse.status, 200);
+      const locationPayload = (await locationResponse.json()) as {
+        data: {
+          answer: string;
+          sources: Array<{ document_id: string; document_title: string }>;
+        };
+      };
+      assert.match(locationPayload.data.answer, /Lahore, Pakistan/i);
+      assert.deepEqual(locationPayload.data.sources, [
+        {
+          document_id: uploaded.document.id,
+          document_title: documentTitle,
+        },
+      ]);
+
+      const budgetResponse = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: authCookie,
+        },
+        body: JSON.stringify({
+          conversation_id: null,
+          question: "What is BrightPath Digital's annual marketing budget?",
+        }),
+      });
+      assert.equal(budgetResponse.status, 200);
+      const budgetPayload = (await budgetResponse.json()) as {
+        data: {
+          answer: string;
+          sources: Array<{ document_id: string; document_title: string }>;
+        };
+      };
+      assert.match(
+        budgetPayload.data.answer,
+        /could not find|not (?:provided|mentioned|stated|specified|found)|no information/i,
+      );
+      assert.doesNotMatch(
+        budgetPayload.data.answer,
+        /[$€£]\s?\d|\b\d+(?:,\d{3})*\s?(?:usd|dollars?|rupees?)\b/i,
+      );
+      assert.ok(
+        budgetPayload.data.sources.every(
+          (source) =>
+            source.document_id === uploaded.document.id &&
+            source.document_title === documentTitle,
+        ),
+      );
 
       const unrelatedResponse = await fetch(`${baseUrl}/api/chat`, {
         method: "POST",

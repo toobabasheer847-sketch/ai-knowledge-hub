@@ -66,6 +66,58 @@ test("mocked LangGraph nodes preserve questions and pass state correctly", async
   assert.equal(analyzed.originalQuestion, original);
   assert.equal(analyzed.analyzedQuestion, "What is the annual leave policy?");
 
+  const serviceQuestion = "What services does BrightPath Digital provide?";
+  const focusedAnalysis = questionAnalysisNode(
+    state({
+      originalQuestion: serviceQuestion,
+      conversationContext: [
+        { role: "user", content: "What is the annual leave policy?" },
+        { role: "assistant", content: "It grants paid leave." },
+        { role: "user", content: "What is the benefits policy?" },
+      ],
+    }),
+  );
+  assert.equal(focusedAnalysis.analyzedQuestion, serviceQuestion);
+
+  const contextualFollowUp = questionAnalysisNode(
+    state({
+      originalQuestion: "Can you explain eligibility?",
+      conversationContext: [
+        { role: "user", content: "What is the annual leave policy?" },
+      ],
+    }),
+  );
+  assert.match(
+    contextualFollowUp.analyzedQuestion ?? "",
+    /^Current question: Can you explain eligibility\?/,
+  );
+  assert.match(
+    contextualFollowUp.analyzedQuestion ?? "",
+    /Reference context from the most recent user question: What is the annual leave policy\?/,
+  );
+
+  const referenceAnalysis = questionAnalysisNode(
+    state({
+      originalQuestion: "Where is its office?",
+      conversationContext: [
+        { role: "user", content: "What is the annual leave policy?" },
+        {
+          role: "user",
+          content: "What services does BrightPath Digital provide?",
+        },
+      ],
+    }),
+  );
+  assert.match(referenceAnalysis.analyzedQuestion ?? "", /^Current question:/);
+  assert.match(
+    referenceAnalysis.analyzedQuestion ?? "",
+    /What services does BrightPath Digital provide\?/,
+  );
+  assert.doesNotMatch(
+    referenceAnalysis.analyzedQuestion ?? "",
+    /annual leave policy/,
+  );
+
   let capturedUserId: string | undefined;
   let capturedQuestion: string | undefined;
   const retrievalNode = createDocumentRetrievalNode({
@@ -105,8 +157,16 @@ test("question analysis rejects invalid questions", () => {
 test("context evaluation filters relevance and routes through the correct branch", () => {
   const relevant = chunk("document-1", "Policy.pdf", 0.25);
   const irrelevant = chunk("document-2", "Unrelated.pdf", 0.9);
-  const evaluated = isRetrievedContextRelevant([relevant, irrelevant]);
-  assert.deepEqual(evaluated, [relevant]);
+  const neighboring = {
+    ...chunk("document-1", "Policy.pdf", 0.9, 1),
+    isContextNeighbor: true,
+  };
+  const evaluated = isRetrievedContextRelevant([
+    relevant,
+    irrelevant,
+    neighboring,
+  ]);
+  assert.deepEqual(evaluated, [relevant, neighboring]);
 
   const relevantState = contextEvaluationNode(
     state({ retrievedChunks: [relevant] }),

@@ -119,10 +119,16 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
   const otherEmail = `chat-${randomUUID()}@example.test`;
   let ownerId: string | undefined;
   let otherId: string | undefined;
-  let embeddingMode: "relevant" | "unrelated" | "fail" | "invalid" = "relevant";
+  let embeddingMode:
+    | "relevant"
+    | "unrelated"
+    | "services"
+    | "location"
+    | "fail"
+    | "invalid" = "relevant";
   let embeddingCalls = 0;
   let lastEmbeddedQuestion: string | undefined;
-  let answerMode: "success" | "fail" = "success";
+  let answerMode: "success" | "context" | "fail" = "success";
   let answerCalls = 0;
   let lastAnswerInput: ChatAnswerInput | undefined;
 
@@ -139,6 +145,12 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
       if (embeddingMode === "invalid") {
         return [1, 0];
       }
+      if (embeddingMode === "services") {
+        return unitVector(4);
+      }
+      if (embeddingMode === "location") {
+        return unitVector(7);
+      }
       return unitVector(embeddingMode === "relevant" ? 0 : 2);
     },
   };
@@ -148,6 +160,10 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
       lastAnswerInput = input;
       if (answerMode === "fail") {
         throw new Error("Mock LLM provider failure.");
+      }
+      if (answerMode === "context") {
+        const context = JSON.parse(input.context) as Array<{ content: string }>;
+        return context.map((chunk) => chunk.content).join("\n");
       }
       return "Supported answer from the uploaded policies.";
     };
@@ -226,6 +242,16 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
         extractedText: "Private content.",
       })
       .returning({ id: documents.id, title: documents.title });
+    const [brightPathDocument] = await db
+      .insert(documents)
+      .values({
+        userId: owner.userId,
+        title: "BrightPath Digital.pdf",
+        status: "Completed",
+        extractedText:
+          "BrightPath Digital provides Web Application Development, Workflow Automation, Data Reporting, and is located in Lahore, Pakistan.",
+      })
+      .returning({ id: documents.id, title: documents.title });
 
     const matchingChunks = [
       ...[0, 1, 2].map((chunkIndex) => ({
@@ -247,7 +273,7 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
         userId: owner.userId,
         content: "IRRELEVANT_OWNER_CHUNK",
         embedding: unitVector(1),
-        chunkIndex: 3,
+        chunkIndex: 10,
       },
       {
         documentId: pendingPolicy.id,
@@ -262,6 +288,41 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
         content: "PRIVATE_OTHER_USER_CHUNK",
         embedding: unitVector(0),
         chunkIndex: 0,
+      },
+      {
+        documentId: brightPathDocument.id,
+        userId: owner.userId,
+        content: "BrightPath Digital provides Web Application Development.",
+        embedding: unitVector(5),
+        chunkIndex: 0,
+      },
+      {
+        documentId: brightPathDocument.id,
+        userId: owner.userId,
+        content: "BrightPath Digital provides Workflow Automation.",
+        embedding: unitVector(4),
+        chunkIndex: 1,
+      },
+      {
+        documentId: brightPathDocument.id,
+        userId: owner.userId,
+        content: "BrightPath Digital provides Data Reporting.",
+        embedding: unitVector(5),
+        chunkIndex: 2,
+      },
+      {
+        documentId: brightPathDocument.id,
+        userId: owner.userId,
+        content: "UNRELATED_NEIGHBOR_CHUNK",
+        embedding: unitVector(6),
+        chunkIndex: 3,
+      },
+      {
+        documentId: brightPathDocument.id,
+        userId: owner.userId,
+        content: "BrightPath Digital office location: Lahore, Pakistan.",
+        embedding: unitVector(7),
+        chunkIndex: 5,
       },
     ];
     await db.insert(documentChunks).values(matchingChunks);
@@ -308,8 +369,13 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
       document_title: string;
       chunk_index: number;
       content: string;
+      is_context_neighbor: boolean;
     }>;
-    assert.equal(context.length, RAG_TOP_K);
+    assert.ok(context.length >= RAG_TOP_K);
+    assert.equal(
+      context.filter((chunk) => !chunk.is_context_neighbor).length,
+      RAG_TOP_K,
+    );
     assert.ok(context.every((chunk) => chunk.document_id !== otherDocument.id));
     assert.ok(context.every((chunk) => chunk.document_id !== pendingPolicy.id));
     assert.ok(context.every((chunk) => chunk.content !== "IRRELEVANT_OWNER_CHUNK"));
@@ -335,6 +401,107 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
     assert.equal(unrelatedPayload.data.answer, NO_RELEVANT_CONTEXT_ANSWER);
     assert.deepEqual(unrelatedPayload.data.sources, []);
     assert.equal(answerCalls, 1);
+
+    embeddingMode = "services";
+    answerMode = "context";
+    const servicesResponse = await postJson(
+      baseUrl,
+      "/api/chat",
+      {
+        conversation_id: null,
+        question: "What services does BrightPath Digital provide?",
+      },
+      owner.cookie,
+    );
+    assert.equal(servicesResponse.status, 200);
+    const servicesPayload = (await servicesResponse.json()) as {
+      data: {
+        answer: string;
+        sources: Array<{ document_id: string; document_title: string }>;
+      };
+    };
+    for (const service of [
+      "Web Application Development",
+      "Workflow Automation",
+      "Data Reporting",
+    ]) {
+      assert.match(servicesPayload.data.answer, new RegExp(service));
+    }
+    assert.deepEqual(servicesPayload.data.sources, [
+      {
+        document_id: brightPathDocument.id,
+        document_title: brightPathDocument.title,
+      },
+    ]);
+    assert.ok(lastAnswerInput);
+    const serviceContext = JSON.parse(lastAnswerInput.context) as Array<{
+      chunk_index: number;
+      content: string;
+      is_context_neighbor: boolean;
+    }>;
+    assert.deepEqual(
+      serviceContext.map((chunk) => chunk.chunk_index),
+      [0, 1, 2],
+    );
+    assert.ok(serviceContext.some((chunk) => chunk.is_context_neighbor));
+    assert.ok(
+      serviceContext.every(
+        (chunk) => chunk.content !== "UNRELATED_NEIGHBOR_CHUNK",
+      ),
+    );
+    assert.equal(
+      lastEmbeddedQuestion,
+      "What services does BrightPath Digital provide?",
+    );
+
+    embeddingMode = "location";
+    const locationResponse = await postJson(
+      baseUrl,
+      "/api/chat",
+      {
+        conversation_id: null,
+        question: "What is BrightPath Digital's office location?",
+      },
+      owner.cookie,
+    );
+    assert.equal(locationResponse.status, 200);
+    const locationPayload = (await locationResponse.json()) as {
+      data: {
+        answer: string;
+        sources: Array<{ document_id: string; document_title: string }>;
+      };
+    };
+    assert.match(locationPayload.data.answer, /Lahore, Pakistan/);
+    assert.deepEqual(locationPayload.data.sources, [
+      {
+        document_id: brightPathDocument.id,
+        document_title: brightPathDocument.title,
+      },
+    ]);
+
+    const answerCallsBeforeMissingFact = answerCalls;
+    embeddingMode = "unrelated";
+    const missingBudgetResponse = await postJson(
+      baseUrl,
+      "/api/chat",
+      {
+        conversation_id: null,
+        question: "What is BrightPath Digital's annual marketing budget?",
+      },
+      owner.cookie,
+    );
+    assert.equal(missingBudgetResponse.status, 200);
+    const missingBudgetPayload = (await missingBudgetResponse.json()) as {
+      data: { answer: string; sources: unknown[] };
+    };
+    assert.equal(
+      missingBudgetPayload.data.answer,
+      NO_RELEVANT_CONTEXT_ANSWER,
+    );
+    assert.deepEqual(missingBudgetPayload.data.sources, []);
+    assert.equal(answerCalls, answerCallsBeforeMissingFact);
+
+    answerMode = "success";
     embeddingMode = "relevant";
 
     const validationCases: Array<{ body: unknown; status: number }> = [

@@ -11,7 +11,8 @@ export function isRetrievedContextRelevant(
   return chunks.filter(
     (chunk) =>
       Number.isFinite(chunk.distance) &&
-      chunk.distance <= env.RAG_MAX_COSINE_DISTANCE,
+      (chunk.distance <= env.RAG_MAX_COSINE_DISTANCE ||
+        chunk.isContextNeighbor === true),
   );
 }
 

@@ -29,13 +29,21 @@ export function questionAnalysisNode(
     );
   }
 
-  const priorUserQuestions = state.conversationContext
+  const priorUserQuestion = state.conversationContext
     .filter((message) => message.role === "user")
-    .slice(-3)
     .map((message) => message.content.trim())
-    .filter(Boolean);
-  const retrievalQuestion = priorUserQuestions.length > 0
-    ? `Earlier user questions for retrieval context: ${priorUserQuestions.join(" ")}\nCurrent question: ${analyzedQuestion}`
+    .filter(Boolean)
+    .at(-1);
+  const needsConversationReference =
+    /\b(?:it|its|they|them|their|this|that|these|those|there)\b/i.test(
+      analyzedQuestion,
+    ) ||
+    /^(?:can|could|would)\s+you\s+(?:explain|clarify|elaborate)\b/i.test(
+      analyzedQuestion,
+    ) ||
+    /^(?:what|how)\s+about\b/i.test(analyzedQuestion);
+  const retrievalQuestion = priorUserQuestion && needsConversationReference
+    ? `Current question: ${analyzedQuestion}\nReference context from the most recent user question: ${priorUserQuestion}`
     : analyzedQuestion;
 
   return {
