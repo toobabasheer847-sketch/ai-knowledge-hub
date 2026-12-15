@@ -181,7 +181,7 @@ export function DocumentDetailsPage() {
         <div className="extracted-text-heading">
           <div>
             <h2>Extracted text</h2>
-            <p>Text extracted from the uploaded PDF.</p>
+            <p>Text extracted from the uploaded document.</p>
           </div>
         </div>
         {document.extractedText ? (

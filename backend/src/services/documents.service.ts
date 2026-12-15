@@ -2,16 +2,24 @@ import { and, count, desc, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { mkdir, open, unlink } from "node:fs/promises";
 import path from "node:path";
-import { PDFParse } from "pdf-parse";
 import type { EmbeddingsInterface } from "@langchain/core/embeddings";
 import { db } from "../database/client";
 import { env } from "../config/env";
+import {
+  isDocumentExtension,
+  MAX_DOCUMENT_SIZE,
+} from "../constants/document-formats";
 import { documents, type DocumentStatus } from "../database/schema";
 import { AppError } from "../errors/app-error";
 import {
   EmbeddingGenerationError,
   processDocumentChunks,
 } from "./document-chunks.service";
+import {
+  DocumentContentError,
+  extractDocumentText,
+  validateDocumentSignature,
+} from "./document-extraction.service";
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
@@ -191,13 +199,12 @@ export async function createDocument(
   return toPublicDocument(document);
 }
 
-const MAX_PDF_SIZE = 10 * 1024 * 1024;
-const PDF_SIGNATURE = Buffer.from("%PDF-");
-
-class PdfContentError extends Error {}
-
 function storedFilePath(fileName: string): string {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/i.test(fileName)) {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:pdf|docx|xlsx|csv|txt)$/i.test(
+      fileName,
+    )
+  ) {
     throw new Error("Stored document filename is invalid.");
   }
 
@@ -227,31 +234,6 @@ async function removeStoredFile(fileName: string): Promise<void> {
   }
 }
 
-async function extractPdfText(buffer: Buffer): Promise<string> {
-  const parser = new PDFParse({ data: buffer, stopAtErrors: true });
-
-  try {
-    const result = await parser.getText();
-    const extractedText = result.pages
-      .map((page) => page.text.trim())
-      .filter(Boolean)
-      .join("\n\n");
-    if (result.total < 1 || extractedText.length === 0) {
-      throw new PdfContentError("The PDF contains no extractable text.");
-    }
-
-    return extractedText;
-  } catch (error) {
-    if (error instanceof PdfContentError) {
-      throw error;
-    }
-
-    throw new PdfContentError("The PDF could not be read.");
-  } finally {
-    await parser.destroy();
-  }
-}
-
 export async function uploadDocument(
   userId: string,
   input: unknown,
@@ -260,29 +242,50 @@ export async function uploadDocument(
 ): Promise<DocumentDetails> {
   const { title } = readTitle(input);
   if (!file) {
-    throw new AppError(400, "Choose a PDF file to upload.");
+    throw new AppError(400, "Choose a supported document file to upload.");
   }
 
-  if (file.size === 0 || file.size > MAX_PDF_SIZE) {
-    throw new AppError(400, "Choose a non-empty PDF no larger than 10 MB.");
+  if (file.size === 0 || file.buffer.length === 0) {
+    throw new AppError(400, "Choose a non-empty document file.");
+  }
+  if (
+    file.size > MAX_DOCUMENT_SIZE ||
+    file.buffer.length > MAX_DOCUMENT_SIZE ||
+    file.size !== file.buffer.length
+  ) {
+    throw new AppError(413, "Documents must be no larger than 10 MB.");
   }
 
-  if (!file.buffer.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE)) {
-    throw new AppError(400, "The uploaded file is not a valid PDF.");
-  }
-
-  const safeOriginalName = path
-    .win32.basename(path.basename(file.originalname))
+  const safeOriginalName = path.win32
+    .basename(file.originalname)
     .replace(/[\u0000-\u001f\u007f]/g, "");
+  const extension = path.extname(safeOriginalName).toLowerCase();
+  if (!isDocumentExtension(extension)) {
+    throw new AppError(
+      400,
+      "The file must use a supported extension: PDF, DOCX, XLSX, CSV, or TXT.",
+    );
+  }
+
+  try {
+    validateDocumentSignature(extension, file.buffer);
+  } catch (error) {
+    if (error instanceof DocumentContentError) {
+      throw new AppError(400, error.message);
+    }
+    throw error;
+  }
+
+  const extensionSuffix = path.extname(safeOriginalName);
   const originalFileName =
     safeOriginalName.length > 255
-      ? `${safeOriginalName.slice(0, 251)}.pdf`
+      ? `${safeOriginalName.slice(0, 255 - extensionSuffix.length)}${extensionSuffix}`
       : safeOriginalName;
-  if (!originalFileName || path.extname(originalFileName).toLowerCase() !== ".pdf") {
-    throw new AppError(400, "The uploaded file must have a .pdf extension.");
+  if (!originalFileName) {
+    throw new AppError(400, "The original file name is invalid.");
   }
 
-  const storedFileName = `${randomUUID()}.pdf`;
+  const storedFileName = `${randomUUID()}${extension}`;
   const fullFilePath = storedFilePath(storedFileName);
   const [created] = await db
     .insert(documents)
@@ -305,7 +308,7 @@ export async function uploadDocument(
     } finally {
       await storedFile.close();
     }
-    extractedText = await extractPdfText(file.buffer);
+    extractedText = await extractDocumentText(extension, file.buffer);
     const [completed] = await db
       .update(documents)
       .set({
@@ -332,7 +335,7 @@ export async function uploadDocument(
 
     return toDocumentDetails(processed);
   } catch (error) {
-    const extractionFailed = error instanceof PdfContentError;
+    const extractionFailed = error instanceof DocumentContentError;
     await db
       .update(documents)
       .set({
@@ -351,7 +354,7 @@ export async function uploadDocument(
         .where(and(eq(documents.id, created.id), eq(documents.userId, userId)));
     }
 
-    if (error instanceof PdfContentError) {
+    if (error instanceof DocumentContentError) {
       throw new AppError(422, error.message);
     }
     if (error instanceof EmbeddingGenerationError) {

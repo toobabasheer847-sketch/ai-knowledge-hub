@@ -2,12 +2,16 @@ import multer from "multer";
 import type { RequestHandler } from "express";
 import path from "node:path";
 import { AppError } from "../errors/app-error";
+import {
+  isDocumentExtension,
+  MAX_DOCUMENT_SIZE,
+  SUPPORTED_DOCUMENT_EXTENSIONS,
+} from "../constants/document-formats";
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: MAX_FILE_SIZE,
+    fileSize: MAX_DOCUMENT_SIZE,
     files: 1,
     fields: 1,
     parts: 2,
@@ -15,11 +19,16 @@ const upload = multer({
     fieldSize: 1024,
   },
   fileFilter: (_request, file, callback) => {
-    const hasPdfExtension =
-      path.extname(path.win32.basename(file.originalname)).toLowerCase() ===
-      ".pdf";
-    if (!hasPdfExtension || file.mimetype.toLowerCase() !== "application/pdf") {
-      callback(new AppError(400, "Upload a file with a .pdf extension and PDF content type."));
+    const extension = path.extname(
+      path.win32.basename(file.originalname),
+    ).toLowerCase();
+    if (!isDocumentExtension(extension)) {
+      callback(
+        new AppError(
+          400,
+          `Upload a ${SUPPORTED_DOCUMENT_EXTENSIONS.join(", ")} file.`,
+        ),
+      );
       return;
     }
 
@@ -27,7 +36,7 @@ const upload = multer({
   },
 });
 
-export const receivePdfUpload: RequestHandler = (
+export const receiveDocumentUpload: RequestHandler = (
   request,
   response,
   next,
@@ -45,7 +54,7 @@ export const receivePdfUpload: RequestHandler = (
 
     if (error instanceof multer.MulterError) {
       if (error.code === "LIMIT_FILE_SIZE") {
-        next(new AppError(413, "PDF files must be no larger than 10 MB."));
+        next(new AppError(413, "Documents must be no larger than 10 MB."));
         return;
       }
 

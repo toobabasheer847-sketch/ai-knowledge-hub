@@ -69,7 +69,7 @@ export function DocumentsPage() {
           </p>
         </div>
         <Link className="button button-primary heading-primary" to="/documents/upload">
-          <span aria-hidden="true">↑</span> Upload a PDF
+          <span aria-hidden="true">↑</span> Upload a document
         </Link>
       </div>
 
@@ -138,9 +138,9 @@ export function DocumentsPage() {
           <div className="empty-state">
             <span className="empty-icon" aria-hidden="true">▤</span>
             <h3>No documents yet</h3>
-            <p>Upload a PDF to extract and keep its text in your library.</p>
+            <p>Upload a document to extract and keep its text in your library.</p>
             <Link className="button button-primary" to="/documents/upload">
-              Upload a PDF
+              Upload a document
             </Link>
             <Link className="text-link empty-create-link" to="/documents/new">
               Create a record without a file

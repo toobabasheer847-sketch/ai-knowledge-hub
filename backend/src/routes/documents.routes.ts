@@ -9,7 +9,7 @@ import {
   updateUserDocument,
 } from "../controllers/documents.controller";
 import { requireAuthentication } from "../middleware/authenticate";
-import { receivePdfUpload } from "../middleware/upload-pdf";
+import { receiveDocumentUpload } from "../middleware/upload-document";
 import {
   createOpenRouterEmbeddings,
   type EmbeddingFactory,
@@ -24,7 +24,7 @@ export function createDocumentsRouter(
   documentsRouter.get("/", listUserDocuments);
   documentsRouter.post(
     "/upload",
-    receivePdfUpload,
+    receiveDocumentUpload,
     createUploadUserDocument(createEmbeddings),
   );
   documentsRouter.post("/:id/process", createProcessUserDocument(createEmbeddings));

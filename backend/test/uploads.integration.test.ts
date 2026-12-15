@@ -7,6 +7,8 @@ import { test } from "node:test";
 import type { AddressInfo } from "node:net";
 import { and, asc, eq } from "drizzle-orm";
 import type { EmbeddingsInterface } from "@langchain/core/embeddings";
+import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import { createOpenRouterEmbeddings, splitDocumentText } from "../src/services/document-chunks.service";
 import { createApp } from "../src/app";
 import { env } from "../src/config/env";
@@ -58,10 +60,14 @@ async function postJson(
   baseUrl: string,
   route: string,
   body: unknown,
+  cookie?: string,
 ): Promise<Response> {
   return fetch(`${baseUrl}${route}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
     body: JSON.stringify(body),
   });
 }
@@ -106,6 +112,80 @@ function pdfForm(
   return form;
 }
 
+function documentForm(
+  content: Buffer,
+  fileName: string,
+  options: { mimeType?: string; title?: string } = {},
+): FormData {
+  const form = new FormData();
+  form.append(
+    "file",
+    new Blob([content], { type: options.mimeType ?? "application/octet-stream" }),
+    fileName,
+  );
+  form.append("title", options.title ?? fileName);
+  return form;
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+async function createDocx(content: string): Promise<Buffer> {
+  const archive = new JSZip();
+  archive.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`,
+  );
+  archive.file(
+    "_rels/.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`,
+  );
+  archive.file(
+    "word/document.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body><w:p><w:r><w:t>${escapeXml(content)}</w:t></w:r></w:p><w:sectPr/></w:body>
+</w:document>`,
+  );
+  return archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+async function createXlsx(includeRows = true): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  if (includeRows) {
+    const regionalSales = workbook.addWorksheet("Regional Sales");
+    regionalSales.addRows([
+      ["Region", "Revenue", "Notes"],
+      ["North", 125, "XLSX_RAG_MARKER"],
+      ["South", null, ""],
+    ]);
+    const reference = workbook.addWorksheet("Reference");
+    reference.addRows([
+      ["Key", "Value"],
+      ["Owner", "Integration test"],
+    ]);
+    workbook.addWorksheet("Empty Sheet");
+  } else {
+    workbook.addWorksheet("Empty Sheet");
+  }
+  const content = await workbook.xlsx.writeBuffer();
+  return Buffer.from(content);
+}
+
 async function upload(
   baseUrl: string,
   cookie: string | undefined,
@@ -124,6 +204,17 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
   let failEmbeddingRequests = false;
   let returnInvalidEmbeddingDimensions = false;
   let embeddingCallCount = 0;
+  const formatEmbeddingCoordinates: Record<string, number> = {
+    DOCX_RAG_MARKER: 1,
+    XLSX_RAG_MARKER: 2,
+    CSV_RAG_MARKER: 3,
+    TXT_RAG_MARKER: 4,
+  };
+  const unitVector = (coordinate: number) => {
+    const vector = Array.from({ length: 1536 }, () => 0);
+    vector[coordinate] = 1;
+    return vector;
+  };
   const embeddings: EmbeddingsInterface<number[]> = {
     async embedDocuments(texts) {
       embeddingCallCount += 1;
@@ -131,21 +222,31 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
         throw new Error("Mock OpenRouter rate limit.");
       }
 
-      return texts.map((_, index) =>
-        Array.from(
-          {
-            length: returnInvalidEmbeddingDimensions ? 1535 : 1536,
-          },
-          (_value, coordinate) =>
-            coordinate === 0 ? index + 0.1 : 0.001,
-        ),
+      return texts.map((text, index) => {
+        if (returnInvalidEmbeddingDimensions) {
+          return Array.from({ length: 1535 }, () => 0);
+        }
+        const marker = Object.keys(formatEmbeddingCoordinates).find((value) =>
+          text.includes(value),
+        );
+        return unitVector(
+          marker ? formatEmbeddingCoordinates[marker] : index === 0 ? 0 : 5,
+        );
+      });
+    },
+    async embedQuery(question) {
+      const marker = Object.keys(formatEmbeddingCoordinates).find((value) =>
+        question.includes(value),
+      );
+      return unitVector(
+        marker ? formatEmbeddingCoordinates[marker] : 0,
       );
     },
-    async embedQuery() {
-      return Array.from({ length: 1536 }, () => 0.001);
-    },
   };
-  const app = createApp(() => embeddings);
+  const app = createApp(
+    () => embeddings,
+    () => async () => "Retrieved answer from the uploaded document.",
+  );
 
   try {
     const configuredEmbeddings = createOpenRouterEmbeddings("test-openrouter-key");
@@ -186,15 +287,18 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
     const other = await registerAndLogin(baseUrl, secondEmail);
     secondUserId = other.userId;
 
-    const wrongType = await upload(
+    const unsupportedLegacyWord = await upload(
       baseUrl,
       owner.cookie,
-      pdfForm(Buffer.from("not a PDF"), {
-        fileName: "not-a-pdf.txt",
-        mimeType: "text/plain",
-      }),
+      documentForm(Buffer.from("Legacy Word format"), "legacy.doc"),
     );
-    assert.equal(wrongType.status, 400);
+    assert.equal(unsupportedLegacyWord.status, 400);
+    const unsupportedLegacyExcel = await upload(
+      baseUrl,
+      owner.cookie,
+      documentForm(Buffer.from("Legacy Excel format"), "legacy.xls"),
+    );
+    assert.equal(unsupportedLegacyExcel.status, 400);
 
     const forgedType = await upload(
       baseUrl,
@@ -286,6 +390,181 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
           chunk.embedding.length === 1536,
       ),
     );
+
+    const formatFixtures = [
+      {
+        fileName: "quarterly-notes.docx",
+        buffer: await createDocx(
+          "DOCX_RAG_MARKER — DOCX text extraction fixture.",
+        ),
+        expectedText: "DOCX_RAG_MARKER",
+        ragQuestion: "Find DOCX_RAG_MARKER",
+        mimeType: "application/octet-stream",
+      },
+      {
+        fileName: "regional-sales.xlsx",
+        buffer: await createXlsx(),
+        expectedText: "Sheet: Regional Sales",
+        ragQuestion: "Find XLSX_RAG_MARKER",
+        mimeType: "text/plain",
+      },
+      {
+        fileName: "regional-sales.csv",
+        buffer: Buffer.from(
+          "Region,Revenue,Notes\nNorth,125,CSV_RAG_MARKER\nSouth,,",
+          "utf8",
+        ),
+        expectedText: "Headers: \"Region\" | \"Revenue\" | \"Notes\"",
+        ragQuestion: "Find CSV_RAG_MARKER",
+        mimeType: "application/octet-stream",
+      },
+      {
+        fileName: "meeting-notes.txt",
+        buffer: Buffer.from("TXT_RAG_MARKER — résumé notes.", "utf8"),
+        expectedText: "TXT_RAG_MARKER — résumé",
+        ragQuestion: "Find TXT_RAG_MARKER",
+        mimeType: "application/pdf",
+      },
+    ];
+    const uploadedFormats: Array<{
+      id: string;
+      title: string;
+      fileName: string;
+      extractedText: string;
+    }> = [];
+    for (const fixture of formatFixtures) {
+      const formatResponse = await upload(
+        baseUrl,
+        owner.cookie,
+        documentForm(fixture.buffer, fixture.fileName, {
+          mimeType: fixture.mimeType,
+        }),
+      );
+      const formatResponseText = await formatResponse.text();
+      assert.equal(formatResponse.status, 201, formatResponseText);
+      const formatPayload = JSON.parse(formatResponseText) as {
+        document: typeof documents.$inferSelect;
+      };
+      const formatDocument = formatPayload.document;
+      assert.equal(formatDocument.fileName, fixture.fileName);
+      assert.equal(formatDocument.status, "Completed");
+      const extractedText = formatDocument.extractedText;
+      assert.ok(extractedText);
+      assert.ok(extractedText.includes(fixture.expectedText));
+      uploadedFormats.push({
+        id: formatDocument.id,
+        title: formatDocument.title,
+        fileName: fixture.fileName,
+        extractedText,
+      });
+
+      const [storedFormat] = await db
+        .select({ filePath: documents.filePath })
+        .from(documents)
+        .where(eq(documents.id, formatDocument.id));
+      assert.ok(storedFormat.filePath);
+      assert.match(
+        storedFormat.filePath,
+        new RegExp(`^[0-9a-f-]+\\.${fixture.fileName.split(".").pop()}$`, "i"),
+      );
+      const formatChunks = await db
+        .select()
+        .from(documentChunks)
+        .where(eq(documentChunks.documentId, formatDocument.id))
+        .orderBy(asc(documentChunks.chunkIndex));
+      assert.deepEqual(
+        formatChunks.map((chunk) => chunk.content),
+        await splitDocumentText(formatDocument.extractedText),
+      );
+      assert.ok(
+        formatChunks.every(
+          (chunk) =>
+            chunk.userId === owner.userId && chunk.embedding.length === 1536,
+        ),
+      );
+    }
+
+    const traversalNameUpload = await upload(
+      baseUrl,
+      owner.cookie,
+      documentForm(
+        Buffer.from("Safe stored filename.", "utf8"),
+        "..\\..\\outside.txt",
+      ),
+    );
+    assert.equal(traversalNameUpload.status, 201);
+    const traversalPayload = (await traversalNameUpload.json()) as {
+      document: typeof documents.$inferSelect;
+    };
+    assert.equal(traversalPayload.document.fileName, "outside.txt");
+    const [traversalStoredDocument] = await db
+      .select({ filePath: documents.filePath })
+      .from(documents)
+      .where(eq(documents.id, traversalPayload.document.id));
+    assert.match(
+      traversalStoredDocument.filePath ?? "",
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.txt$/i,
+    );
+    uploadedFormats.push({
+      id: traversalPayload.document.id,
+      title: traversalPayload.document.title,
+      fileName: "outside.txt",
+      extractedText: traversalPayload.document.extractedText ?? "",
+    });
+
+    const workbookText = uploadedFormats.find((doc) =>
+      doc.fileName.endsWith(".xlsx"),
+    )?.extractedText ?? "";
+    assert.match(workbookText, /Sheet: Reference/);
+    assert.match(workbookText, /Sheet: Empty Sheet\nNo populated rows\./);
+    assert.match(workbookText, /Headers: "Region" \| "Revenue" \| "Notes"/);
+    assert.match(workbookText, /Row 3:.*"South".*\(empty\)/);
+    const csvText = uploadedFormats.find((doc) =>
+      doc.fileName.endsWith(".csv"),
+    )?.extractedText ?? "";
+    assert.match(csvText, /Row 3:.*"South".*\(empty\)/);
+
+    for (const fixture of formatFixtures) {
+      const uploadedFormat = uploadedFormats.find(
+        (doc) => doc.fileName === fixture.fileName,
+      );
+      assert.ok(uploadedFormat);
+      const ragResponse = await postJson(
+        baseUrl,
+        "/api/chat",
+        { conversation_id: null, question: fixture.ragQuestion },
+        owner.cookie,
+      );
+      assert.equal(ragResponse.status, 200);
+      const ragPayload = (await ragResponse.json()) as {
+        data: {
+          answer: string;
+          sources: Array<{ document_id: string; document_title: string }>;
+        };
+      };
+      assert.equal(
+        ragPayload.data.answer,
+        "Retrieved answer from the uploaded document.",
+      );
+      assert.deepEqual(ragPayload.data.sources, [
+        {
+          document_id: uploadedFormat.id,
+          document_title: uploadedFormat.title,
+        },
+      ]);
+    }
+
+    const otherFormatDetails = await fetch(
+      `${baseUrl}/api/documents/${uploadedFormats[0].id}`,
+      { headers: { Cookie: other.cookie } },
+    );
+    assert.equal(otherFormatDetails.status, 404);
+    const otherFormatProcess = await fetch(
+      `${baseUrl}/api/documents/${uploadedFormats[0].id}/process`,
+      { method: "POST", headers: { Cookie: other.cookie } },
+    );
+    assert.equal(otherFormatProcess.status, 404);
+
     await assert.rejects(
       db.insert(documentChunks).values({
         documentId: uploaded.id,
@@ -302,8 +581,11 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
     const listed = (await listedResponse.json()) as {
       documents: Array<Record<string, unknown>>;
     };
-    assert.equal(listed.documents[0]?.id, uploaded.id);
-    assert.equal("extractedText" in (listed.documents[0] ?? {}), false);
+    const listedPdf = listed.documents.find(
+      (document) => document.id === uploaded.id,
+    );
+    assert.ok(listedPdf);
+    assert.equal("extractedText" in listedPdf, false);
 
     const ownerDetails = await fetch(
       `${baseUrl}/api/documents/${uploaded.id}`,
@@ -342,6 +624,47 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
       ).length,
       0,
     );
+    const emptyTextFile = await upload(
+      baseUrl,
+      owner.cookie,
+      documentForm(Buffer.alloc(0), "empty.txt"),
+    );
+    assert.equal(emptyTextFile.status, 400);
+
+    const corruptedDocx = await upload(
+      baseUrl,
+      owner.cookie,
+      documentForm(
+        Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff]),
+        "corrupted.docx",
+      ),
+    );
+    assert.equal(corruptedDocx.status, 422);
+
+    const invalidUtf8Text = await upload(
+      baseUrl,
+      owner.cookie,
+      documentForm(Buffer.from([0xff, 0xfe, 0x00]), "invalid-encoding.txt"),
+    );
+    assert.equal(invalidUtf8Text.status, 422);
+
+    const malformedCsv = await upload(
+      baseUrl,
+      owner.cookie,
+      documentForm(
+        Buffer.from('Column,Value\n"unfinished', "utf8"),
+        "malformed.csv",
+      ),
+    );
+    assert.equal(malformedCsv.status, 422);
+
+    const emptyWorkbook = await upload(
+      baseUrl,
+      owner.cookie,
+      documentForm(await createXlsx(false), "empty.xlsx"),
+    );
+    assert.equal(emptyWorkbook.status, 422);
+
     const storageAccess = await fetch(
       `${baseUrl}/api/documents/${uploaded.id}/file`,
       { headers: { Cookie: other.cookie } },
@@ -400,23 +723,32 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
     const failedRecords = (await ownerListAfterFailures.json()) as {
       documents: Array<{ id: string; status: string; fileName: string | null }>;
     };
+    const expectedFailedFileNames = [
+      "corrupted.pdf",
+      "empty-text.pdf",
+      "corrupted.docx",
+      "invalid-encoding.txt",
+      "malformed.csv",
+      "empty.xlsx",
+    ];
     const failedUploads = failedRecords.documents.filter(
-      (document) =>
-        document.fileName === "corrupted.pdf" ||
-        document.fileName === "empty-text.pdf",
+      (document) => expectedFailedFileNames.includes(document.fileName ?? ""),
     );
-    assert.equal(failedUploads.length, 2);
+    assert.equal(failedUploads.length, expectedFailedFileNames.length);
     assert.ok(failedUploads.every((document) => document.status === "Failed"));
     const failedRows = await db
       .select({
         filePath: documents.filePath,
         extractedText: documents.extractedText,
+        fileName: documents.fileName,
       })
       .from(documents)
       .where(eq(documents.userId, owner.userId));
     assert.ok(
       failedRows
-        .filter((document) => document.filePath !== persisted.filePath)
+        .filter((document) =>
+          expectedFailedFileNames.includes(document.fileName ?? ""),
+        )
         .every(
           (document) =>
             document.filePath === null && document.extractedText === null,
@@ -523,6 +855,33 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
       0,
     );
 
+    for (const formatDocument of uploadedFormats) {
+      const [storedFormat] = await db
+        .select({ filePath: documents.filePath })
+        .from(documents)
+        .where(eq(documents.id, formatDocument.id));
+      assert.ok(storedFormat.filePath);
+      const storedFormatFile = path.resolve(
+        env.UPLOAD_DIR,
+        storedFormat.filePath,
+      );
+      const formatDeleteResponse = await fetch(
+        `${baseUrl}/api/documents/${formatDocument.id}`,
+        { method: "DELETE", headers: { Cookie: owner.cookie } },
+      );
+      assert.equal(formatDeleteResponse.status, 204);
+      assert.equal(existsSync(storedFormatFile), false);
+      assert.equal(
+        (
+          await db
+            .select()
+            .from(documentChunks)
+            .where(eq(documentChunks.documentId, formatDocument.id))
+        ).length,
+        0,
+      );
+    }
+
     const remaining = await db
       .select()
       .from(documents)
@@ -536,7 +895,12 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
           .from(documents)
           .where(eq(documents.userId, userId));
         for (const document of ownedDocuments) {
-          if (document.filePath && /^[0-9a-f-]+\.pdf$/i.test(document.filePath)) {
+          if (
+            document.filePath &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:pdf|docx|xlsx|csv|txt)$/i.test(
+              document.filePath,
+            )
+          ) {
             try {
               await unlink(path.resolve(env.UPLOAD_DIR, document.filePath));
             } catch (error) {

@@ -4,21 +4,28 @@ import type { UploadProgress } from "../services/api-client";
 import { documentsApi } from "../services/documents-api";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".xlsx", ".csv", ".txt"];
 
-function validatePdf(file: File): string | null {
-  if (
-    !file.name.toLowerCase().endsWith(".pdf") ||
-    (file.type !== "" && file.type !== "application/pdf")
-  ) {
-    return "Choose a PDF file.";
+function getFileExtension(fileName: string): string {
+  const separator = fileName.lastIndexOf(".");
+  return separator < 0 ? "" : fileName.slice(separator).toLowerCase();
+}
+
+function getFileTypeLabel(fileName: string): string {
+  return getFileExtension(fileName).slice(1).toUpperCase();
+}
+
+function validateDocumentFile(file: File): string | null {
+  if (!SUPPORTED_EXTENSIONS.includes(getFileExtension(file.name))) {
+    return "Choose a PDF, DOCX, XLSX, CSV, or TXT file.";
   }
 
   if (file.size === 0) {
-    return "The selected PDF is empty.";
+    return "The selected document is empty.";
   }
 
   if (file.size > MAX_FILE_SIZE) {
-    return "The PDF must be no larger than 10 MB.";
+    return "The document must be no larger than 10 MB.";
   }
 
   return null;
@@ -47,7 +54,7 @@ export function UploadDocumentPage() {
       return;
     }
 
-    const validationError = validatePdf(candidate);
+    const validationError = validateDocumentFile(candidate);
     setError(validationError);
     if (!validationError) {
       setFile(candidate);
@@ -59,7 +66,7 @@ export function UploadDocumentPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file) {
-      setError("Choose a PDF file to upload.");
+      setError("Choose a supported document file to upload.");
       return;
     }
     if (!title.trim() || title.trim().length > 255) {
@@ -90,7 +97,7 @@ export function UploadDocumentPage() {
       setError(
         uploadError instanceof Error
           ? uploadError.message
-          : "The PDF could not be uploaded. You can retry.",
+          : "The document could not be uploaded. You can retry.",
       );
     } finally {
       abortController.current = null;
@@ -109,7 +116,7 @@ export function UploadDocumentPage() {
       <div className="page-heading">
         <div>
           <p className="eyebrow">Document library</p>
-          <h1>Upload a PDF</h1>
+          <h1>Upload a document</h1>
           <p className="page-description">
             Add a searchable document by extracting its text securely.
           </p>
@@ -158,14 +165,16 @@ export function UploadDocumentPage() {
           <input
             ref={fileInput}
             className="visually-hidden"
-            id="pdf-file"
+            id="document-file"
             name="file"
             type="file"
-            accept=".pdf,application/pdf"
+            accept=".pdf,.docx,.xlsx,.csv,.txt"
             onChange={(event) => chooseFile(event.currentTarget.files?.[0])}
             disabled={isUploading}
           />
-          <span className="upload-file-icon" aria-hidden="true">PDF</span>
+          <span className="upload-file-icon" aria-hidden="true">
+            {file ? getFileTypeLabel(file.name) : "FILE"}
+          </span>
           {file ? (
             <>
               <strong>{file.name}</strong>
@@ -173,7 +182,7 @@ export function UploadDocumentPage() {
             </>
           ) : (
             <>
-              <strong>Drop your PDF here</strong>
+              <strong>Drop your document here</strong>
               <span>or choose a file from your device</span>
             </>
           )}
@@ -183,15 +192,15 @@ export function UploadDocumentPage() {
             onClick={() => fileInput.current?.click()}
             disabled={isUploading}
           >
-            {file ? "Choose another file" : "Choose PDF"}
+            {file ? "Choose another file" : "Choose file"}
           </button>
-          <small>PDF only · Maximum file size 10 MB</small>
+          <small>PDF, DOCX, XLSX, CSV, or TXT · Maximum file size 10 MB</small>
         </div>
 
         {isUploading && (
           <div className="upload-progress" aria-live="polite">
             <div className="upload-progress-label">
-              <span>{isProcessing ? "Extracting PDF text…" : "Uploading PDF…"}</span>
+              <span>{isProcessing ? "Extracting document text…" : "Uploading document…"}</span>
               {progress && !isProcessing && <span>{progress.percentage}%</span>}
             </div>
             {progress && !isProcessing && (
@@ -208,7 +217,7 @@ export function UploadDocumentPage() {
             type="submit"
             disabled={isUploading || !file}
           >
-            {isProcessing ? "Processing PDF…" : isUploading ? "Uploading…" : "Upload and extract text"}
+            {isProcessing ? "Processing…" : isUploading ? "Uploading…" : "Upload and extract text"}
           </button>
           {isUploading && !isProcessing ? (
             <button
@@ -227,8 +236,8 @@ export function UploadDocumentPage() {
       </form>
 
       <p className="upload-footnote">
-        Your PDF is kept in private local storage. Its extracted text is only
-        available to your account.
+        Your document is kept in private local storage. Its extracted text is
+        only available to your account.
       </p>
     </section>
   );
