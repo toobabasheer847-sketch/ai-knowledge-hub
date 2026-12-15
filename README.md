@@ -30,11 +30,12 @@ npm run dev
 ```
 
 Set the values in `backend/.env` before starting the API. `DATABASE_URL`,
-`JWT_SECRET`, `FRONTEND_URL`, and `UPLOAD_DIR` are required; `OPENAI_API_KEY`
-is required for PDF embedding and RAG but not for starting the API. `PORT`
-defaults to `3000`. `.env` is ignored by Git; do not commit credentials. Use a
-long, random value for `JWT_SECRET`. Set `NODE_ENV=production` when deploying so
-authentication cookies are marked `Secure`.
+`JWT_SECRET`, `FRONTEND_URL`, and `UPLOAD_DIR` are required;
+`OPENROUTER_API_KEY` is required for PDF embedding and RAG but not for starting
+the API. `OPENROUTER_BASE_URL` defaults to `https://openrouter.ai/api/v1`.
+`PORT` defaults to `3000`. `.env` is ignored by Git; do not commit credentials.
+Use a long, random value for `JWT_SECRET`. Set `NODE_ENV=production` when
+deploying so authentication cookies are marked `Secure`.
 
 ### PostgreSQL database
 
@@ -102,10 +103,10 @@ authenticated `GET /api/documents/:id` response includes extracted text, while
 document lists omit it. Storage paths are never returned by the API, and
 document deletion removes the associated local file. Successfully extracted
 text is split into ordered 1000-character chunks with 150-character overlap and
-embedded using OpenAI's `text-embedding-3-small` model (1536 dimensions). Chunks
-are stored separately in PostgreSQL with pgvector; vectors are not returned by
-the document API. A failed embedding operation leaves the document in `Failed`
-status and can be retried by its owner with
+embedded using OpenRouter's `openai/text-embedding-3-small` model (1536
+dimensions). Chunks are stored separately in PostgreSQL with pgvector; vectors
+are not returned by the document API. A failed embedding operation leaves the
+document in `Failed` status and can be retried by its owner with
 `POST /api/documents/:id/process`. Existing chunks are reused when their content
 still matches the extracted text.
 
@@ -113,9 +114,10 @@ still matches the extracted text.
 
 `POST /api/chat` requires authentication and accepts
 `{"conversation_id":null,"question":"..."}`. It embeds the question with
-`text-embedding-3-small`, retrieves up to five chunks owned by the signed-in
-user from successfully processed documents using pgvector cosine distance,
-then answers with LangChain's `gpt-4.1-mini` integration. Responses contain
+`openai/text-embedding-3-small`, retrieves up to five chunks owned by the
+signed-in user from successfully processed documents using pgvector cosine distance,
+then answers with LangChain's `openai/gpt-4.1-mini` integration through
+OpenRouter. Responses contain
 only source document IDs and titles returned by PostgreSQL; embeddings and
 conversation history are not exposed or persisted.
 
@@ -125,7 +127,7 @@ retrieved chunks (default `0.4`, equivalent to cosine similarity of at least
 the standard “could not find” response without an LLM request. Tune the value
 against representative uploaded documents and questions for the deployment.
 The backend integration suite includes mocked-provider PostgreSQL tests and a
-real-provider end-to-end test that runs when `OPENAI_API_KEY` is configured.
+real-provider end-to-end test that runs when `OPENROUTER_API_KEY` is configured.
 
 ### Phase 8 LangGraph workflow
 
@@ -133,14 +135,15 @@ real-provider end-to-end test that runs when `OPENAI_API_KEY` is configured.
 `@langchain/langgraph` 1.7.9. The graph validates and analyzes the question,
 retrieves owner-scoped Completed-document chunks through the existing Phase 6
 vector service, evaluates them against `RAG_MAX_COSINE_DISTANCE`, conditionally
-routes relevant context to grounded `gpt-4.1-mini` answer generation or routes
-irrelevant context to the no-LLM fallback, and then prepares the compatible
-chat response.
+routes relevant context to grounded `openai/gpt-4.1-mini` answer generation or
+routes irrelevant context to the no-LLM fallback, and then prepares the
+compatible chat response. Chat and embedding calls use the configured
+`OPENROUTER_API_KEY` and `OPENROUTER_BASE_URL`.
 
 The workflow is independently testable with mocked retrieval and answer
 dependencies. Its provider, routing, state, and source-deduplication tests run
-through `npm run test:integration`. Live OpenAI execution remains gated on a
-valid `OPENAI_API_KEY`.
+through `npm run test:integration`. Live OpenRouter execution remains gated on
+a valid `OPENROUTER_API_KEY`.
 
 ### Phase 9 conversation history
 

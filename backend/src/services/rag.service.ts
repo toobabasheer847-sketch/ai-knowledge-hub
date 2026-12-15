@@ -4,8 +4,8 @@ import { StringOutputParser } from "@langchain/core/output_parsers";
 import { ChatOpenAI } from "@langchain/openai";
 import type { EmbeddingFactory } from "./document-chunks.service";
 import {
-  createOpenAIEmbeddings,
-  getOpenAIAPIKey,
+  createOpenRouterEmbeddings,
+  getOpenRouterAPIKey,
   isValidEmbedding,
 } from "./document-chunks.service";
 import { env } from "../config/env";
@@ -19,7 +19,7 @@ import {
   type ConversationContextMessage,
 } from "./conversations.service";
 
-export const CHAT_MODEL = "gpt-4.1-mini";
+export const CHAT_MODEL = "openai/gpt-4.1-mini";
 export const CHAT_QUESTION_MAX_LENGTH = 2000;
 export const RAG_TOP_K = 5;
 export const NO_RELEVANT_CONTEXT_ANSWER =
@@ -61,14 +61,23 @@ export interface RetrievedDocumentChunk {
   distance: number;
 }
 
-export function createOpenAIChatAnswer(): ChatAnswerGenerator {
-  const model = new ChatOpenAI({
-    apiKey: getOpenAIAPIKey(env.OPENAI_API_KEY),
+export function createOpenRouterChatModel(
+  configuredKey: string | undefined = env.OPENROUTER_API_KEY,
+): ChatOpenAI {
+  return new ChatOpenAI({
+    apiKey: getOpenRouterAPIKey(configuredKey),
     model: CHAT_MODEL,
     temperature: 0,
     timeout: 60_000,
     maxRetries: 2,
+    configuration: { baseURL: env.OPENROUTER_BASE_URL },
   });
+}
+
+export function createOpenRouterChatAnswer(
+  configuredKey: string | undefined = env.OPENROUTER_API_KEY,
+): ChatAnswerGenerator {
+  const model = createOpenRouterChatModel(configuredKey);
   const chain = ChatPromptTemplate.fromMessages([
     ["system", SYSTEM_PROMPT],
     [
@@ -90,7 +99,7 @@ export function createOpenAIChatAnswer(): ChatAnswerGenerator {
 export async function retrieveUserDocumentChunks(
   userId: string,
   question: string,
-  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
+  createEmbeddings: EmbeddingFactory = createOpenRouterEmbeddings,
 ): Promise<RetrievedDocumentChunk[]> {
   const accessibleChunks = await db
     .select({ id: documentChunks.id })
@@ -115,11 +124,10 @@ export async function retrieveUserDocumentChunks(
     return [];
   }
 
-  getOpenAIAPIKey(env.OPENAI_API_KEY);
-
+  const embeddings = createEmbeddings();
   let questionEmbedding: number[];
   try {
-    questionEmbedding = await createEmbeddings().embedQuery(question);
+    questionEmbedding = await embeddings.embedQuery(question);
   } catch {
     throw new AppError(502, "Question embedding generation failed.");
   }
@@ -182,7 +190,7 @@ export function prepareRetrievedContext(
 export async function generateGroundedAnswer(
   question: string,
   context: string,
-  createChatAnswer: ChatAnswerFactory = createOpenAIChatAnswer,
+  createChatAnswer: ChatAnswerFactory = createOpenRouterChatAnswer,
   conversationContext: ConversationContextMessage[] = [],
 ): Promise<string> {
   let answer: string;
@@ -256,8 +264,8 @@ export function parseChatRequest(input: unknown): ParsedChatRequest {
 export async function answerQuestion(
   userId: string,
   input: unknown,
-  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
-  createChatAnswer: ChatAnswerFactory = createOpenAIChatAnswer,
+  createEmbeddings: EmbeddingFactory = createOpenRouterEmbeddings,
+  createChatAnswer: ChatAnswerFactory = createOpenRouterChatAnswer,
 ): Promise<ChatResult> {
   const { question, conversationId } = parseChatRequest(input);
   const conversationContext = conversationId

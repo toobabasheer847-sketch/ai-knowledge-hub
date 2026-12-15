@@ -11,12 +11,12 @@ import {
 import { requireAuthentication } from "../middleware/authenticate";
 import { receivePdfUpload } from "../middleware/upload-pdf";
 import {
-  createOpenAIEmbeddings,
+  createOpenRouterEmbeddings,
   type EmbeddingFactory,
 } from "../services/document-chunks.service";
 
 export function createDocumentsRouter(
-  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
+  createEmbeddings: EmbeddingFactory = createOpenRouterEmbeddings,
 ) {
   const documentsRouter = Router();
 

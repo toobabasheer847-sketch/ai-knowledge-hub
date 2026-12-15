@@ -167,7 +167,7 @@ test("answer generation reuses the grounded GPT integration and response sources
   assert.ok(answerInput);
   assert.equal(answerInput.question, "What is the annual leave policy?");
   assert.match(answerInput.context, /document-1/);
-  assert.equal(CHAT_MODEL, "gpt-4.1-mini");
+  assert.equal(CHAT_MODEL, "openai/gpt-4.1-mini");
 
   const duplicateChunks = [
     chunk("document-1", "Policy.pdf", 0.2, 0),

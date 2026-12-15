@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import type { EmbeddingsInterface } from "@langchain/core/embeddings";
 import { eq } from "drizzle-orm";
 import { createApp } from "../src/app";
+import { env } from "../src/config/env";
 import { db, closeDatabaseConnection } from "../src/database/client";
 import {
   authSessions,
@@ -16,6 +17,7 @@ import {
 import {
   CHAT_MODEL,
   CHAT_QUESTION_MAX_LENGTH,
+  createOpenRouterChatModel,
   NO_RELEVANT_CONTEXT_ANSWER,
   RAG_TOP_K,
   type ChatAnswerInput,
@@ -23,18 +25,46 @@ import {
 import {
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL,
-  getOpenAIAPIKey,
+  createOpenRouterEmbeddings,
+  getOpenRouterAPIKey,
 } from "../src/services/document-chunks.service";
 import { AppError } from "../src/errors/app-error";
 
-test("missing OpenAI credentials produce a safe service-unavailable error", () => {
+test("missing OpenRouter credentials produce a safe service-unavailable error", () => {
   assert.throws(
-    () => getOpenAIAPIKey(undefined),
+    () => getOpenRouterAPIKey(undefined),
     (error: unknown) =>
       error instanceof AppError &&
       error.statusCode === 503 &&
-      error.message === "OpenAI API key is not configured.",
+      error.message === "OpenRouter API key is not configured.",
   );
+});
+
+test("OpenRouter LangChain factories initialize the configured models and endpoint", () => {
+  const testKey = "test-openrouter-key";
+  const embeddings = createOpenRouterEmbeddings(testKey);
+  const chatModel = createOpenRouterChatModel(testKey);
+  const embeddingClientConfig = Object.getOwnPropertyDescriptor(
+    embeddings,
+    "clientConfig",
+  )?.value;
+
+  assert.ok(
+    typeof embeddingClientConfig === "object" &&
+      embeddingClientConfig !== null,
+  );
+  assert.equal(Reflect.get(embeddingClientConfig, "apiKey"), testKey);
+  assert.equal(
+    Reflect.get(embeddingClientConfig, "baseURL"),
+    env.OPENROUTER_BASE_URL,
+  );
+  assert.equal(embeddings.model, "openai/text-embedding-3-small");
+  assert.equal(embeddings.dimensions, 1536);
+  assert.equal(chatModel.apiKey, testKey);
+  assert.equal(chatModel.model, "openai/gpt-4.1-mini");
+  assert.equal(chatModel.clientConfig.apiKey, testKey);
+  assert.equal(chatModel.clientConfig.baseURL, env.OPENROUTER_BASE_URL);
+  assert.equal(env.OPENROUTER_BASE_URL, "https://openrouter.ai/api/v1");
 });
 
 const password = "Integration-test-password-2026";
@@ -232,8 +262,8 @@ test("PostgreSQL RAG integration with mocked providers enforces owner-scoped top
     ];
     await db.insert(documentChunks).values(matchingChunks);
 
-    assert.equal(EMBEDDING_MODEL, "text-embedding-3-small");
-    assert.equal(CHAT_MODEL, "gpt-4.1-mini");
+    assert.equal(EMBEDDING_MODEL, "openai/text-embedding-3-small");
+    assert.equal(CHAT_MODEL, "openai/gpt-4.1-mini");
     assert.equal(RAG_TOP_K, 5);
 
     const validResponse = await postJson(

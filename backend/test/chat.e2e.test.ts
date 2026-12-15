@@ -37,11 +37,12 @@ function createPdf(content: string): Buffer {
 }
 
 test(
-  "real OpenAI RAG end-to-end uses an uploaded PDF and returns grounded PostgreSQL sources",
+  "real OpenRouter RAG end-to-end uses an uploaded PDF and returns grounded PostgreSQL sources",
   {
     skip:
-      !env.OPENAI_API_KEY || env.OPENAI_API_KEY === "your-openai-api-key"
-        ? "Configure a valid OPENAI_API_KEY to run live-provider tests."
+      !env.OPENROUTER_API_KEY ||
+      env.OPENROUTER_API_KEY === "your-openrouter-api-key"
+        ? "Configure a valid OPENROUTER_API_KEY to run live-provider tests."
         : false,
     timeout: 180_000,
   },

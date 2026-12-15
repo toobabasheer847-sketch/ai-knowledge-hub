@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { AddressInfo } from "node:net";
 import { and, asc, eq } from "drizzle-orm";
 import type { EmbeddingsInterface } from "@langchain/core/embeddings";
-import { createOpenAIEmbeddings, splitDocumentText } from "../src/services/document-chunks.service";
+import { createOpenRouterEmbeddings, splitDocumentText } from "../src/services/document-chunks.service";
 import { createApp } from "../src/app";
 import { env } from "../src/config/env";
 import {
@@ -128,7 +128,7 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
     async embedDocuments(texts) {
       embeddingCallCount += 1;
       if (failEmbeddingRequests) {
-        throw new Error("Mock OpenAI rate limit.");
+        throw new Error("Mock OpenRouter rate limit.");
       }
 
       return texts.map((_, index) =>
@@ -148,8 +148,8 @@ test("PDF upload validates, extracts, scopes, stores, and cleans up real records
   const app = createApp(() => embeddings);
 
   try {
-    const configuredEmbeddings = createOpenAIEmbeddings();
-    assert.equal(configuredEmbeddings.model, "text-embedding-3-small");
+    const configuredEmbeddings = createOpenRouterEmbeddings("test-openrouter-key");
+    assert.equal(configuredEmbeddings.model, "openai/text-embedding-3-small");
     assert.equal(configuredEmbeddings.dimensions, 1536);
     assert.equal(configuredEmbeddings.batchSize, 64);
 

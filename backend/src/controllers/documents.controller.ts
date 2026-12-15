@@ -1,7 +1,7 @@
 import type { RequestHandler } from "express";
 import {
   type EmbeddingFactory,
-  createOpenAIEmbeddings,
+  createOpenRouterEmbeddings,
 } from "../services/document-chunks.service";
 import {
   createDocument,
@@ -27,7 +27,7 @@ export const createUserDocument: RequestHandler = async (
 };
 
 export function createUploadUserDocument(
-  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
+  createEmbeddings: EmbeddingFactory = createOpenRouterEmbeddings,
 ): RequestHandler {
   return async (request, response) => {
     const document = await uploadDocument(
@@ -41,7 +41,7 @@ export function createUploadUserDocument(
 }
 
 export function createProcessUserDocument(
-  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
+  createEmbeddings: EmbeddingFactory = createOpenRouterEmbeddings,
 ): RequestHandler {
   return async (request, response) => {
     const document = await processExistingDocument(

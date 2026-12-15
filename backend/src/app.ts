@@ -3,7 +3,7 @@ import cors from "cors";
 import express from "express";
 import { env } from "./config/env";
 import {
-  createOpenAIEmbeddings,
+  createOpenRouterEmbeddings,
   type EmbeddingFactory,
 } from "./services/document-chunks.service";
 import authRouter from "./routes/auth.routes";
@@ -11,15 +11,15 @@ import { createDocumentsRouter } from "./routes/documents.routes";
 import { createChatRouter } from "./routes/chat.routes";
 import conversationsRouter from "./routes/conversations.routes";
 import {
-  createOpenAIChatAnswer,
+  createOpenRouterChatAnswer,
   type ChatAnswerFactory,
 } from "./services/rag.service";
 import healthRouter from "./routes/health.routes";
 import { errorHandler } from "./middleware/error-handler";
 
 export function createApp(
-  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
-  createChatAnswer: ChatAnswerFactory = createOpenAIChatAnswer,
+  createEmbeddings: EmbeddingFactory = createOpenRouterEmbeddings,
+  createChatAnswer: ChatAnswerFactory = createOpenRouterChatAnswer,
 ) {
   const app = express();
 

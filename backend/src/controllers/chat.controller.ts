@@ -3,13 +3,13 @@ import type { EmbeddingFactory } from "../services/document-chunks.service";
 import {
   answerQuestion,
   type ChatAnswerFactory,
-  createOpenAIChatAnswer,
+  createOpenRouterChatAnswer,
 } from "../services/rag.service";
-import { createOpenAIEmbeddings } from "../services/document-chunks.service";
+import { createOpenRouterEmbeddings } from "../services/document-chunks.service";
 
 export function createChatHandler(
-  createEmbeddings: EmbeddingFactory = createOpenAIEmbeddings,
-  createChatAnswer: ChatAnswerFactory = createOpenAIChatAnswer,
+  createEmbeddings: EmbeddingFactory = createOpenRouterEmbeddings,
+  createChatAnswer: ChatAnswerFactory = createOpenRouterChatAnswer,
 ): RequestHandler {
   return async (request, response) => {
     const data = await answerQuestion(

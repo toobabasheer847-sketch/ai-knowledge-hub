@@ -9,13 +9,13 @@ import { AppError } from "../errors/app-error";
 
 export const DOCUMENT_CHUNK_SIZE = 1000;
 export const DOCUMENT_CHUNK_OVERLAP = 150;
-export const EMBEDDING_MODEL = "text-embedding-3-small";
+export const EMBEDDING_MODEL = "openai/text-embedding-3-small";
 export const EMBEDDING_DIMENSIONS = 1536;
 const EMBEDDING_BATCH_SIZE = 64;
 
-export function getOpenAIAPIKey(configuredKey: string | undefined): string {
+export function getOpenRouterAPIKey(configuredKey: string | undefined): string {
   if (!configuredKey) {
-    throw new AppError(503, "OpenAI API key is not configured.");
+    throw new AppError(503, "OpenRouter API key is not configured.");
   }
 
   return configuredKey;
@@ -30,13 +30,19 @@ export class EmbeddingGenerationError extends Error {
 
 export type EmbeddingFactory = () => EmbeddingsInterface<number[]>;
 
-export function createOpenAIEmbeddings(): OpenAIEmbeddings {
+export function createOpenRouterEmbeddings(
+  configuredKey: string | undefined = env.OPENROUTER_API_KEY,
+): OpenAIEmbeddings {
   return new OpenAIEmbeddings({
-    apiKey: getOpenAIAPIKey(env.OPENAI_API_KEY),
+    apiKey: getOpenRouterAPIKey(configuredKey),
     model: EMBEDDING_MODEL,
     dimensions: EMBEDDING_DIMENSIONS,
     batchSize: EMBEDDING_BATCH_SIZE,
-    configuration: { maxRetries: 3, timeout: 60_000 },
+    configuration: {
+      baseURL: env.OPENROUTER_BASE_URL,
+      maxRetries: 3,
+      timeout: 60_000,
+    },
   });
 }
 
