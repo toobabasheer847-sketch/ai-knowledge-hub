@@ -237,6 +237,37 @@ test("XLSX rejects worksheet, row, column, cell, and output limits", async () =>
   );
 });
 
+test("XLSX rejects a single oversized cell before serializing it", async () => {
+  const oversizedCell = "x".repeat(
+    DOCUMENT_EXTRACTION_LIMITS.excelMaxExtractedBytes + 1,
+  );
+  const workbook = await createXlsx({
+    rows: 2,
+    columns: 1,
+    textLength: oversizedCell.length,
+  });
+
+  const originalStringify = JSON.stringify;
+  let oversizedCellSerialized = false;
+  JSON.stringify = (...args) => {
+    if (args[0] === oversizedCell) {
+      oversizedCellSerialized = true;
+    }
+    return Reflect.apply(originalStringify, JSON, args);
+  };
+  try {
+    await assert.rejects(
+      extractDocumentText(".xlsx", workbook),
+      (error: unknown) =>
+        error instanceof DocumentContentError &&
+        /supported extracted text size/.test(error.message),
+    );
+  } finally {
+    JSON.stringify = originalStringify;
+  }
+  assert.equal(oversizedCellSerialized, false);
+});
+
 test("Office archive validation rejects drive-prefixed paths", async () => {
   const maliciousDocx = await createDocx("C:/outside.txt");
   await assert.rejects(
