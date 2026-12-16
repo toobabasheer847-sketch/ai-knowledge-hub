@@ -98,6 +98,33 @@ describe("login form", () => {
     );
   });
 
+  it("toggles password visibility without changing successful login submission", async () => {
+    const user = userEvent.setup();
+    vi.mocked(authApi.login).mockResolvedValue(userRecord);
+    renderAuthPage("/login");
+
+    await user.type(screen.getByLabelText("Email address"), "alex@example.com");
+    const password = screen.getByLabelText("Password");
+    await user.type(password, "correct-password");
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Show password" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(password).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("Dashboard destination")).toBeInTheDocument();
+    expect(authApi.login).toHaveBeenCalledWith({
+      email: "alex@example.com",
+      password: "correct-password",
+    });
+  });
+
   it("renders API errors", async () => {
     const user = userEvent.setup();
     vi.mocked(authApi.login).mockRejectedValue(
@@ -169,6 +196,36 @@ describe("registration form", () => {
         password: "correct-password",
       },
     );
+  });
+
+  it("toggles both password fields and preserves registration validation and submission", async () => {
+    const user = userEvent.setup();
+    vi.mocked(authApi.register).mockResolvedValue(userRecord);
+    renderAuthPage("/register");
+
+    await user.type(screen.getByLabelText("Full name"), "Alex Morgan");
+    await user.type(screen.getByLabelText("Email address"), "alex@example.com");
+    const password = screen.getByLabelText("Password");
+    const confirmPassword = screen.getByLabelText("Confirm password");
+    await user.type(password, "correct-password");
+    await user.type(confirmPassword, "correct-password");
+
+    const showButtons = screen.getAllByRole("button", { name: "Show password" });
+    await user.click(showButtons[0]);
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    expect(confirmPassword).toHaveAttribute("type", "text");
+
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(
+      await screen.findByText("Your account is ready. Sign in to continue."),
+    ).toBeInTheDocument();
+    expect(authApi.register).toHaveBeenCalledWith({
+      name: "Alex Morgan",
+      email: "alex@example.com",
+      password: "correct-password",
+    });
   });
 
   it("renders API errors", async () => {

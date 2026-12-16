@@ -38,13 +38,15 @@ function makeConversation(id: string, title: string): ConversationRecord {
 function makeMessage(
   id: string,
   content: string,
+  role: ConversationMessage["role"] = "assistant",
+  createdAt = "2026-01-15T12:01:00.000Z",
 ): ConversationMessage {
   return {
     id,
-    role: "assistant",
+    role,
     content,
     sources: [],
-    createdAt: "2026-01-15T12:01:00.000Z",
+    createdAt,
   };
 }
 
@@ -81,6 +83,56 @@ describe("chat and conversation history", () => {
       screen.getByRole("button", { name: "Research history" }),
     ).toHaveAttribute("aria-current", "page");
     expect(conversationsApi.messages).toHaveBeenCalledWith(first.id);
+  });
+
+  it("renders saved messages chronologically and scrolls the message area to the latest", async () => {
+    const user = userEvent.setup();
+    const conversation = makeConversation("conversation-1", "Research history");
+    vi.mocked(conversationsApi.list).mockResolvedValue([conversation]);
+    vi.mocked(conversationsApi.messages).mockResolvedValue([
+      makeMessage(
+        "message-oldest",
+        "The oldest saved message.",
+        "user",
+        "2026-01-15T12:00:00.000Z",
+      ),
+      makeMessage(
+        "message-newest",
+        "The newest saved message.",
+        "assistant",
+        "2026-01-15T12:02:00.000Z",
+      ),
+    ]);
+    const { container } = renderPage(<ChatPage />, "/chat");
+    const messageList = container.querySelector(".chat-message-list");
+    expect(messageList).not.toBeNull();
+    Object.defineProperty(messageList, "scrollHeight", {
+      configurable: true,
+      value: 1200,
+    });
+    const scrollTo = vi.mocked(messageList!.scrollTo);
+    scrollTo.mockClear();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Research history" }),
+    );
+
+    const oldest = await screen.findByText("The oldest saved message.");
+    const newest = screen.getByText("The newest saved message.");
+    expect(
+      oldest.compareDocumentPosition(newest) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(scrollTo).toHaveBeenLastCalledWith({
+      top: 1200,
+      behavior: "auto",
+    });
+
+    const thread = messageList!.closest(".chat-thread");
+    expect(Array.from(thread!.children).map((child) => child.className)).toEqual([
+      "chat-thread-topbar",
+      "chat-message-list",
+      "chat-composer",
+    ]);
   });
 
   it("shows history API errors and can retry loading history", async () => {
@@ -202,5 +254,40 @@ describe("chat and conversation history", () => {
 
     expect(await screen.findByText("The retry succeeded.")).toBeInTheDocument();
     expect(chatApi.ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps history refresh errors in the scroll area without displacing the composer", async () => {
+    const user = userEvent.setup();
+    const conversation = makeConversation("conversation-1", "Existing question");
+    vi.mocked(conversationsApi.list)
+      .mockResolvedValueOnce([conversation])
+      .mockRejectedValueOnce(new Error("History refresh failed."));
+    vi.mocked(conversationsApi.messages).mockResolvedValue([]);
+    vi.mocked(chatApi.ask).mockResolvedValue({
+      conversation_id: conversation.id,
+      answer: "The answer is ready.",
+      sources: [],
+    });
+    const { container } = renderPage(<ChatPage />, "/chat");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Existing question" }),
+    );
+    const question = screen.getByRole("textbox", {
+      name: "Ask a question about your documents",
+    });
+    await user.type(question, "What changed?");
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+
+    const error = await screen.findByRole("alert");
+    const messageList = container.querySelector(".chat-message-list");
+    const thread = container.querySelector(".chat-thread");
+    expect(error.closest(".chat-message-list")).toBe(messageList);
+    expect(Array.from(thread!.children).map((child) => child.className)).toEqual([
+      "chat-thread-topbar",
+      "chat-message-list",
+      "chat-composer",
+    ]);
+    expect(thread!.lastElementChild).toHaveClass("chat-composer");
   });
 });

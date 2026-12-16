@@ -192,6 +192,52 @@ a {
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
+.password-input {
+  position: relative;
+  min-width: 0;
+}
+
+.form-field .password-input input {
+  padding-right: 48px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 7px;
+  color: #788398;
+  background: transparent;
+  cursor: pointer;
+}
+
+.password-toggle:hover {
+  color: #465ac8;
+  background: #f3f4fb;
+}
+
+.password-toggle:focus-visible {
+  outline: 3px solid rgb(83 104 216 / 35%);
+  outline-offset: 1px;
+}
+
+.password-toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
 .form-field input::placeholder {
   color: #a0a9b8;
 }
@@ -1546,8 +1592,8 @@ a {
 
 .chat-workspace {
   display: grid;
-  min-height: 610px;
-  height: min(72vh, 790px);
+  min-height: 0;
+  height: clamp(440px, 72vh, 790px);
   grid-template-columns: 248px minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid #e6e9f1;
@@ -1860,7 +1906,7 @@ a {
   min-height: 0;
   overflow: auto;
   padding: 28px clamp(18px, 4vw, 46px);
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 .chat-welcome {
@@ -2248,7 +2294,7 @@ a {
   outline-offset: 2px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 920px) {
   .chat-page {
     gap: 16px;
   }
@@ -2264,8 +2310,7 @@ a {
   .chat-workspace {
     position: relative;
     display: block;
-    height: calc(100dvh - 248px);
-    min-height: 520px;
+    height: max(400px, calc(100dvh - 248px));
   }
 
   .chat-history {
@@ -2317,8 +2362,7 @@ a {
   }
 
   .chat-workspace {
-    height: calc(100dvh - 300px);
-    min-height: 460px;
+    height: max(360px, calc(100dvh - 300px));
     border-radius: 12px;
   }
 

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -129,10 +130,10 @@ export function ChatPage() {
   const activeConversation = conversations.find(
     (conversation) => conversation.id === activeConversationId,
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     const messageList = messageListRef.current;
     if (messageList) {
-      messageList.scrollTo({ top: messageList.scrollHeight, behavior: "smooth" });
+      messageList.scrollTo({ top: messageList.scrollHeight, behavior: "auto" });
     }
   }, [activeConversation?.messages]);
 
@@ -587,12 +588,12 @@ export function ChatPage() {
             </div>
           </div>
 
-          {historyError && conversations.length > 0 && (
-            <p className="chat-history-inline-error" role="alert">
-              {historyError}
-            </p>
-          )}
           <div className="chat-message-list" ref={messageListRef} aria-live="polite">
+            {historyError && conversations.length > 0 && (
+              <p className="chat-history-inline-error" role="alert">
+                {historyError}
+              </p>
+            )}
             {isLoadingMessages && !activeConversation?.messages.length ? (
               <p className="chat-messages-loading" role="status">
                 <span className="loading-spinner" aria-hidden="true" />
