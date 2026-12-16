@@ -9,7 +9,9 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "test:integration": "tsx --test test/auth.integration.test.ts test/documents.integration.test.ts test/uploads.integration.test.ts test/chat.integration.test.ts test/chat.e2e.test.ts test/langgraph.workflow.test.ts test/conversations.integration.test.ts"
+    "test:unit": "tsx --test test/document-extraction.security.test.ts test/langgraph.workflow.test.ts",
+    "test:integration": "tsx --test test/auth.integration.test.ts test/documents.integration.test.ts test/uploads.integration.test.ts test/chat.integration.test.ts test/conversations.integration.test.ts",
+    "test:e2e": "tsx --test test/chat.e2e.test.ts"
   },
   "dependencies": {
     "@langchain/core": "1.5.4",

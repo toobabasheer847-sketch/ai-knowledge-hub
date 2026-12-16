@@ -57,12 +57,15 @@ async function createDocx(extraPath?: string): Promise<Buffer> {
   return archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }
 
-async function createXlsx(options: {
-  worksheets?: number;
-  rows?: number;
-  columns?: number;
-  textLength?: number;
-} = {}): Promise<Buffer> {
+async function createXlsx(
+  options: {
+    worksheets?: number;
+    rows?: number;
+    columns?: number;
+    textLength?: number;
+  } = {},
+  extraPath?: string,
+): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   const worksheetCount = options.worksheets ?? 1;
   const rowCount = options.rows ?? 2;
@@ -82,7 +85,14 @@ async function createXlsx(options: {
       worksheet.addRow(values);
     }
   }
-  return Buffer.from(await workbook.xlsx.writeBuffer());
+  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  if (!extraPath) {
+    return buffer;
+  }
+
+  const archive = await JSZip.loadAsync(buffer);
+  archive.file(extraPath, "unsafe");
+  return archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }
 
 test("CSV rejects row, column, and total-cell limits", async () => {
@@ -268,14 +278,31 @@ test("XLSX rejects a single oversized cell before serializing it", async () => {
   assert.equal(oversizedCellSerialized, false);
 });
 
-test("Office archive validation rejects drive-prefixed paths", async () => {
-  const maliciousDocx = await createDocx("C:/outside.txt");
-  await assert.rejects(
-    extractDocumentText(".docx", maliciousDocx),
-    (error: unknown) =>
-      error instanceof DocumentContentError &&
-      /not a valid DOCX document/.test(error.message),
-  );
+test("Office archive validation rejects unsafe DOCX and XLSX paths", async () => {
+  const unsafePaths = [
+    "../outside.txt",
+    "word/../../outside.xml",
+    "C:/outside.txt",
+    "word\\outside.xml",
+    "/outside.txt",
+  ];
+
+  for (const unsafePath of unsafePaths) {
+    await assert.rejects(
+      extractDocumentText(".docx", await createDocx(unsafePath)),
+      (error: unknown) =>
+        error instanceof DocumentContentError &&
+        /not a valid DOCX document/.test(error.message),
+      `DOCX accepted unsafe archive path ${unsafePath}`,
+    );
+    await assert.rejects(
+      extractDocumentText(".xlsx", await createXlsx({}, unsafePath)),
+      (error: unknown) =>
+        error instanceof DocumentContentError &&
+        /not a valid XLSX document/.test(error.message),
+      `XLSX accepted unsafe archive path ${unsafePath}`,
+    );
+  }
 });
 
 test("Valid PDF, DOCX, and XLSX extraction remains functional", async () => {
