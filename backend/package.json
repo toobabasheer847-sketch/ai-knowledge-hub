@@ -11,7 +11,9 @@
     "db:migrate": "drizzle-kit migrate",
     "test:unit": "tsx --test test/document-extraction.security.test.ts test/langgraph.workflow.test.ts",
     "test:integration": "tsx --test test/auth.integration.test.ts test/documents.integration.test.ts test/uploads.integration.test.ts test/chat.integration.test.ts test/conversations.integration.test.ts",
-    "test:e2e": "tsx --test test/chat.e2e.test.ts"
+    "test:e2e": "tsx --test test/chat.e2e.test.ts",
+    "test:browser-server": "tsx test/browser-e2e-server.ts",
+    "test:browser-e2e": "tsx test/run-browser-e2e.ts"
   },
   "dependencies": {
     "@langchain/core": "1.5.4",

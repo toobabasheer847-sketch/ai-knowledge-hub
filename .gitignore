@@ -14,3 +14,6 @@ node_modules/
 Thumbs.db
 uploads/
 **/uploads/
+frontend/test-results/
+frontend/playwright-report/
+backend/.browser-e2e-uploads-*/
