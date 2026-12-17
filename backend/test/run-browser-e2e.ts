@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
+import { createServer, type Server } from "node:net";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { Client } from "pg";
@@ -14,6 +15,41 @@ const uploadDirectory = path.resolve(
   backendDirectory,
   `.browser-e2e-uploads-${runId}`,
 );
+
+async function reserveAvailablePorts(count: number): Promise<number[]> {
+  const servers: Server[] = [];
+  try {
+    for (let index = 0; index < count; index += 1) {
+      const server = createServer();
+      await new Promise<void>((resolve, reject) => {
+        const handleError = (error: Error) => reject(error);
+        server.once("error", handleError);
+        server.listen(0, () => {
+          server.removeListener("error", handleError);
+          resolve();
+        });
+      });
+      servers.push(server);
+    }
+
+    return servers.map((server) => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        throw new Error("Could not reserve a local test port.");
+      }
+      return address.port;
+    });
+  } finally {
+    await Promise.all(
+      servers.map(
+        (server) =>
+          new Promise<void>((resolve, reject) => {
+            server.close((error) => (error ? reject(error) : resolve()));
+          }),
+      ),
+    );
+  }
+}
 
 function runNpmScript(
   directory: string,
@@ -55,6 +91,7 @@ async function createIsolatedDatabase(): Promise<void> {
     throw new Error("Browser E2E requires a local PostgreSQL server.");
   }
 
+  const [backendPort, frontendPort] = await reserveAvailablePorts(2);
   const adminUrl = new URL(configuredUrl);
   adminUrl.pathname = "/postgres";
   const admin = new Client({ connectionString: adminUrl.toString() });
@@ -71,8 +108,11 @@ async function createIsolatedDatabase(): Promise<void> {
   process.env.UPLOAD_DIR = uploadDirectory;
   process.env.BROWSER_E2E_RUN_ID = runId;
   process.env.BROWSER_E2E_EMAIL_PREFIX = emailPrefix;
-  process.env.PORT = "3000";
-  process.env.FRONTEND_URL = "http://localhost:5173";
+  process.env.PORT = String(backendPort);
+  process.env.BROWSER_E2E_API_PORT = String(backendPort);
+  process.env.BROWSER_E2E_API_URL = `http://localhost:${backendPort}`;
+  process.env.BROWSER_E2E_FRONTEND_PORT = String(frontendPort);
+  process.env.FRONTEND_URL = `http://localhost:${frontendPort}`;
   process.env.VITE_API_URL = "/api";
   process.env.NODE_ENV = "test";
   console.log(`Created isolated browser test database: ${databaseName}`);

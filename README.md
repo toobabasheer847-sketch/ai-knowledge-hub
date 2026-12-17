@@ -380,7 +380,6 @@ Playwright retains screenshots, videos, and traces when browser tests fail.
 │   ├── tsconfig.json
 │   └── vite.config.ts
 ├── .gitignore
-├── package-lock.json
 └── README.md
 ```
 

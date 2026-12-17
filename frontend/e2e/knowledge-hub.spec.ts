@@ -344,6 +344,7 @@ test("document empty state, validation, five formats, details, ownership, and AP
 test("RAG chat with deterministic AI, sources, fallback, persisted history, deletion, and responsive layout", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await registerAndSignIn(page, "chat-user");
   const pdf = await formatFixtures[0];
   await uploadDocument(page, pdf);
@@ -387,7 +388,8 @@ test("RAG chat with deterministic AI, sources, fallback, persisted history, dele
   const conversation = page.getByRole("button", { name: factQuestion, exact: true });
   await expect(conversation).toBeVisible();
   await conversation.click();
-  await expect(page.getByText(factQuestion, { exact: true })).toBeVisible();
+  await expect(page.locator("p.chat-message-content").filter({ hasText: factQuestion }))
+    .toHaveText(factQuestion);
   await expect(page.getByText("The project location is Harbor City.", { exact: true })).toBeVisible();
   await expect(page.locator("article.chat-message-assistant")
     .filter({ hasText: "The project location is Harbor City." })

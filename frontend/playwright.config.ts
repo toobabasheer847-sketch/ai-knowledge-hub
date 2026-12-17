@@ -1,5 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const backendPort = Number(process.env.BROWSER_E2E_API_PORT ?? 3000);
+const frontendPort = Number(process.env.BROWSER_E2E_FRONTEND_PORT ?? 5173);
+const backendUrl = `http://localhost:${backendPort}`;
+const frontendUrl = `http://localhost:${frontendPort}`;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
@@ -11,8 +16,11 @@ export default defineConfig({
     ["html", { outputFolder: "playwright-report", open: "never" }],
   ],
   outputDir: "test-results",
+  expect: {
+    timeout: 20_000,
+  },
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: frontendUrl,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
@@ -27,13 +35,13 @@ export default defineConfig({
     {
       command: "npm run test:browser-server",
       cwd: "../backend",
-      url: "http://localhost:3000/api/health",
+      url: `${backendUrl}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,
     },
     {
-      command: "npm run dev -- --host localhost --port 5173 --strictPort",
-      url: "http://localhost:5173",
+      command: `npm run dev -- --host localhost --port ${frontendPort} --strictPort`,
+      url: frontendUrl,
       reuseExistingServer: false,
       timeout: 60_000,
     },

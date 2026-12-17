@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      "/api": "http://localhost:3000",
+      "/api": process.env.BROWSER_E2E_API_URL || "http://localhost:3000",
     },
   },
   test: {
